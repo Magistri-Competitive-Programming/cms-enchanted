@@ -6,9 +6,17 @@
     <link rel="shortcut icon" href="{{ static_url("static", "favicon.ico") }}" />
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "reset.css") }}">
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "aws_style.css") }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{{ static_url("static", "theme.css") }}">
+    <link rel="stylesheet" href="{{ static_url("static", "admin.css") }}">
+    <script src="{{ static_url("static", "theme.js") }}"></script>
     <title>Admin</title>
   </head>
   <body class="admin">
+    <header class="admin-bar">
+      <span class="workspace-brand"><span class="cms-mark" aria-hidden="true">/&gt;</span> CMS <span class="admin-context">Administration</span></span>
+      {% include "theme_button.html" %}
+    </header>
     <div id="login-content">
 
 {% if admin is undefined %}
