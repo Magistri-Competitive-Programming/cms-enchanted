@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+
+# Contest Management System - http://cms-dev.github.io/
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+"""Live standings shared by the contest overview, ranking and position indicator."""
+
+from dataclasses import dataclass
+from itertools import groupby
+from time import monotonic
+
+from gevent.lock import Semaphore
+from sqlalchemy import and_, case
+
+from cms.db import Contest, Participation, Submission, SubmissionResult, Task, Token, User
+from cms.grading.scoring import aggregate_task_score
+from cmscommon.constants import SCORE_MODE_MAX_SUBTASK
+
+
+@dataclass
+class Standing:
+    username: str
+    scores: list[float]
+    total: float
+    rank: int = 0
+
+
+@dataclass
+class Standings:
+    tasks: list[str]
+    rows: list[Standing]
+    positions: dict[str, int]
+
+
+def compute_standings(contest: Contest, public: bool) -> Standings:
+    session = contest.sa_session
+    tasks = contest.tasks
+    entrants = (session.query(Participation.id, User.username)
+                .join(Participation.user)
+                .filter(Participation.contest_id == contest.id, ~Participation.hidden)
+                .all())
+
+    score = SubmissionResult.public_score if public else SubmissionResult.score
+    details = SubmissionResult.public_score_details if public else SubmissionResult.score_details
+    # Only per-subtask maxima need the potentially large score details. Keep
+    # unscored submissions in the sequence for the last-submission score mode.
+    results = (session.query(Submission.participation_id, Submission.task_id, score,
+                             case([(Task.score_mode == SCORE_MODE_MAX_SUBTASK, details)]),
+                             Token.id.isnot(None))
+               .select_from(Submission)
+               .join(Submission.participation).join(Submission.task)
+               .outerjoin(SubmissionResult, and_(
+                   SubmissionResult.submission_id == Submission.id,
+                   SubmissionResult.dataset_id == Task.active_dataset_id,
+                   SubmissionResult.filter_scored()))
+               .outerjoin(Submission.token)
+               .filter(Participation.contest_id == contest.id, ~Participation.hidden,
+                       Task.contest_id == contest.id, Submission.official)
+               .order_by(Submission.participation_id, Submission.task_id,
+                         Submission.timestamp, Submission.id)
+               .yield_per(256))
+    tasks_by_id = {task.id: task for task in tasks}
+    points_by_task = {}
+    for key, attempts in groupby(results, key=lambda row: (row[0], row[1])):
+        task = tasks_by_id.get(key[1])
+        if task is not None:
+            points_by_task[key] = aggregate_task_score(task, [row[2:] for row in attempts])
+
+    rows = []
+    for entrant_id, username in entrants:
+        scores = [points_by_task.get((entrant_id, task.id), 0.0) for task in tasks]
+        rows.append(Standing(username, scores, round(sum(scores), contest.score_precision)))
+    rows.sort(key=lambda row: (-row.total, row.username))
+    for index, row in enumerate(rows):
+        if index and row.total == rows[index - 1].total:
+            row.rank = rows[index - 1].rank
+        else:
+            row.rank = index + 1
+    return Standings([task.name for task in tasks], rows,
+                     {row.username: row.rank for row in rows})
+
+
+class StandingsCache:
+    """Keep plain values between requests, never a database session or ORM row."""
+
+    def __init__(self):
+        self.refresh_lock = Semaphore()
+        self.entries: dict[tuple[int, bool], tuple[float, Standings]] = {}
+
+    def get(self, contest: Contest, public: bool) -> Standings:
+        now = monotonic()
+        key = (contest.id, public)
+        cached = self.entries.get(key)
+        if cached is not None and cached[0] > now:
+            return cached[1]
+
+        # Multiple contestants may refresh together at a scoring update.
+        with self.refresh_lock:
+            now = monotonic()
+            cached = self.entries.get(key)
+            if cached is not None and cached[0] > now:
+                return cached[1]
+            self.entries = {k: v for k, v in self.entries.items() if v[0] > now}
+            standings = compute_standings(contest, public)
+            self.entries[key] = (monotonic() + 20, standings)
+            return standings

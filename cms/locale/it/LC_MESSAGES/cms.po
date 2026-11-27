@@ -962,3 +962,47 @@ msgstr "La tua richiesta è stata rifiutata perché non hai token disponibili."
 msgid "Your request has been discarded because you already used a token on that submission."
 msgstr "La tua richiesta è stata rifiutata perché hai già usato un token su questa sottoposizione."
 
+msgid "Language"
+msgstr "Linguaggio"
+
+msgid "Statement language"
+msgstr "Lingua del testo"
+
+msgid "Default"
+msgstr "Predefinito"
+
+msgid "Open PDF"
+msgstr "Apri PDF"
+
+msgid "Ranking"
+msgstr "Classifica"
+
+msgid "Your position"
+msgstr "La tua posizione"
+
+msgid "Full ranking"
+msgstr "Classifica completa"
+
+msgid "Public scores"
+msgstr "Punteggi pubblici"
+
+msgid "Official scores"
+msgstr "Punteggi ufficiali"
+
+msgid "Position"
+msgstr "Posizione"
+
+msgid "you"
+msgstr "tu"
+
+msgid "No ranked contestants yet."
+msgstr "Nessun partecipante in classifica."
+
+msgid "Dark theme"
+msgstr "Tema scuro"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Interface language"
+msgstr "Lingua dell’interfaccia"

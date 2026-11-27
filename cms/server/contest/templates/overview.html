@@ -11,9 +11,77 @@
     <h1>{% trans %}Overview{% endtrans %}</h1>
 </div>
 
+{% if actual_phase >= 0 or participation.unrestricted %}
+<h2>{% trans %}Task overview{% endtrans %}</h2>
+
+<div class="table-scroll">
+<table class="table table-bordered table-striped">
+    <thead>
+        <tr>
+            <th>{% trans %}Task{% endtrans %}</th>
+            <th>{% trans %}Name{% endtrans %}</th>
+            <th>{% trans %}Time limit{% endtrans %}</th>
+            <th>{% trans %}Memory limit{% endtrans %}</th>
+            <th>{% trans %}Type{% endtrans %}</th>
+            <th>{% trans %}Files{% endtrans %}</th>
+{% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
+            <th>{% trans %}Tokens{% endtrans %}</th>
+{% endif %}
+        </tr>
+    </thead>
+    <tbody>
+{% for t_iter in contest.tasks %}
+        {% set task_allowed_languages = t_iter.get_allowed_languages() %}
+        {% set extensions = "[%s]"|format(task_allowed_languages|map("to_language")|map(attribute="source_extension")|unique|join("|")) %}
+        <tr>
+            <th><a class="nav-code" href="{{ contest_url("tasks", t_iter.name, "description") }}">{{ t_iter.name }}</a></th>
+            <td><a href="{{ contest_url("tasks", t_iter.name, "description") }}">{{ t_iter.title }}</a></td>
+            <td>
+    {% if t_iter.active_dataset.time_limit is not none %}
+        {{ t_iter.active_dataset.time_limit|format_duration(length="long") }}
+    {% else %}
+        {% trans %}N/A{% endtrans %}
+    {% endif %}
+            </td>
+            <td>
+    {% if t_iter.active_dataset.memory_limit is not none %}
+        {{ t_iter.active_dataset.memory_limit|format_size }}
+    {% else %}
+        {% trans %}N/A{% endtrans %}
+    {% endif %}
+            </td>
+            <td>{{ get_task_type(dataset=t_iter.active_dataset).name }}</td>
+            <td>{{ t_iter.submission_format|map("replace", ".%l", extensions)|join(" ") }}</td>
+    {% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
+            <td>
+        {% if t_iter.token_mode == TOKEN_MODE_FINITE or t_iter.token_mode == TOKEN_MODE_INFINITE %}
+            {% trans %}Yes{% endtrans %}
+        {% else %}
+            {% trans %}No{% endtrans %}
+        {% endif %}
+            </td>
+    {% endif %}
+        </tr>
+{% endfor %}
+    </tbody>
+</table>
+</div>
+{% endif %}
+
+{% if show_ranking %}
+<section class="ranking-section">
+    <div class="section-tools">
+        <h2>{% trans %}Ranking{% endtrans %}</h2>
+        <a href="{{ contest_url('ranking') }}">{% trans %}Full ranking{% endtrans %} →</a>
+    </div>
+    {% set ranking_view = "preview" %}
+    <div id="ranking-table" data-view="preview">{% include "ranking_table.html" %}</div>
+</section>
+{% endif %}
+
 <h2>{% trans %}General information{% endtrans %}</h2>
-<div class="row">
-    <div class="{% if participation.group.per_user_time is not none %}span5{% else %}span9{% endif %}">
+<div class="overview-info">
+    <div>
         <p>
 {% if phase == -1 %}
         {% trans %}The contest hasn't started yet.{% endtrans %}
@@ -132,7 +200,7 @@
 
     </div>
 {% if participation.group.per_user_time is not none %}
-    <div class="span4">
+    <div>
         <div class="well per_user_time">
             <p>
         {# TODO would be very nice to write something like "just for 3 consecutive hours"... #}
@@ -176,71 +244,6 @@
     </div>
 {% endif %}
 </div>
-
-
-
-{% if actual_phase >= 0 or participation.unrestricted %}
-<h2>{% trans %}Task overview{% endtrans %}</h2>
-
-<table class="table table-bordered table-striped">
-    <!-- <colgroup>
-        <col class="task"/>
-        <col class="time_limit"/>
-        <col class="memory_limit"/>
-        <col class="n_inputs"/>
-        <col class="task_type"/>
-        <col class="files"/>
-    </colgroup> -->
-    <thead>
-        <tr>
-            <th>{% trans %}Task{% endtrans %}</th>
-            <th>{% trans %}Name{% endtrans %}</th>
-            <th>{% trans %}Time limit{% endtrans %}</th>
-            <th>{% trans %}Memory limit{% endtrans %}</th>
-            <th>{% trans %}Type{% endtrans %}</th>
-            <th>{% trans %}Files{% endtrans %}</th>
-{% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
-            <th>{% trans %}Tokens{% endtrans %}</th>
-{% endif %}
-        </tr>
-    </thead>
-    <tbody>
-{% for t_iter in contest.tasks %}
-        {% set task_allowed_languages = t_iter.get_allowed_languages() %}
-        {% set extensions = "[%s]"|format(task_allowed_languages|map("to_language")|map(attribute="source_extension")|unique|join("|")) %}
-        <tr>
-            <th>{{ t_iter.name }}</th>
-            <td>{{ t_iter.title }}</td>
-            <td>
-    {% if t_iter.active_dataset.time_limit is not none %}
-        {{ t_iter.active_dataset.time_limit|format_duration(length="long") }}
-    {% else %}
-        {% trans %}N/A{% endtrans %}
-    {% endif %}
-            </td>
-            <td>
-    {% if t_iter.active_dataset.memory_limit is not none %}
-        {{ t_iter.active_dataset.memory_limit|format_size }}
-    {% else %}
-        {% trans %}N/A{% endtrans %}
-    {% endif %}
-            </td>
-            <td>{{ get_task_type(dataset=t_iter.active_dataset).name }}</td>
-            <td>{{ t_iter.submission_format|map("replace", ".%l", extensions)|join(" ") }}</td>
-    {% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
-            <td>
-        {% if t_iter.token_mode == TOKEN_MODE_FINITE or t_iter.token_mode == TOKEN_MODE_INFINITE %}
-            {% trans %}Yes{% endtrans %}
-        {% else %}
-            {% trans %}No{% endtrans %}
-        {% endif %}
-            </td>
-    {% endif %}
-        </tr>
-{% endfor %}
-    </tbody>
-</table>
-{% endif %}
 
 </div>
 {% endblock core %}

@@ -33,7 +33,7 @@ from cmscommon.constants import \
 
 
 __all__ = [
-    "compute_changes_for_dataset", "task_score",
+    "compute_changes_for_dataset", "task_score", "aggregate_task_score",
 ]
 
 
@@ -167,6 +167,17 @@ def task_score(
             score, score_details = sr.score, sr.score_details
         score_details_tokened.append((score, score_details, s.tokened()))
 
+    return aggregate_task_score(task, score_details_tokened), partial
+
+
+def aggregate_task_score(
+    task: Task,
+    score_details_tokened: list[tuple[float | None, object | None, bool]],
+) -> float:
+    """Combine submission scores in chronological order under the task's rules."""
+    if not score_details_tokened:
+        return 0.0
+
     if task.score_mode == SCORE_MODE_MAX:
         score = _task_score_max(score_details_tokened)
     elif task.score_mode == SCORE_MODE_MAX_SUBTASK:
@@ -175,13 +186,8 @@ def task_score(
         score = _task_score_max_tokened_last(score_details_tokened)
     else:
         raise ValueError("Unknown score mode '%s'" % task.score_mode)
-    
-    # The following line should be unnecessary since subtask scores 
-    # are rounded. However we are using floats not Decimals 
-    # and this can cause errors. So we round again to be sure. 
-    score = round(score, task.score_precision)
-    
-    return score, partial
+
+    return round(score, task.score_precision)
 
 
 def _task_score_max_tokened_last(

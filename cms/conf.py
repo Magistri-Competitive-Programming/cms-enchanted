@@ -131,6 +131,11 @@ class CWSConfig:
     docs_path: str | None = None
 
     contest_admin_token: str | None = None
+    ranking_mode: str = "public"
+
+    def __post_init__(self):
+        if self.ranking_mode not in ("public", "official", "disabled"):
+            raise ConfigError("contest_web_server.ranking_mode must be public, official or disabled")
 
 
 @dataclass()

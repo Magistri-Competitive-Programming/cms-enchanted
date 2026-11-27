@@ -1,0 +1,29 @@
+<div class="table-scroll">
+<table class="standings table">
+    <caption>{{ _("Public scores") if ranking_mode == "public" else _("Official scores") }}</caption>
+    <thead>
+        <tr>
+            <th scope="col">{% trans %}Position{% endtrans %}</th>
+            <th scope="col">{% trans %}Username{% endtrans %}</th>
+            {% if ranking_view == "full" %}
+            {% for name in standings.tasks %}<th class="points" scope="col">{{ name }}</th>{% endfor %}
+            {% endif %}
+            <th class="points" scope="col">{% trans %}Score{% endtrans %}</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for row in (standings.rows[:5] if ranking_view == "preview" else standings.rows) %}
+        <tr{% if row.username == user.username %} class="current-entrant"{% endif %}>
+            <td class="place">#{{ row.rank }}</td>
+            <th scope="row">{{ row.username }}{% if row.username == user.username %} <small>({% trans %}you{% endtrans %})</small>{% endif %}</th>
+            {% if ranking_view == "full" %}
+            {% for score in row.scores %}<td class="points">{{ score|format_decimal }}</td>{% endfor %}
+            {% endif %}
+            <td class="points total">{{ row.total|format_decimal }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="{{ 3 + (standings.tasks|length if ranking_view == 'full' else 0) }}">{% trans %}No ranked contestants yet.{% endtrans %}</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+</div>

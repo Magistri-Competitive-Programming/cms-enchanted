@@ -47,6 +47,7 @@ from cms.io import WebService
 from cms.locale import get_translations
 from cms.server.contest.jinja2_toolbox import CWS_ENVIRONMENT
 from cmscommon.binary import hex_to_bin
+from .standings import StandingsCache
 from .handlers import HANDLERS
 from .handlers.base import ContestListHandler
 from .handlers.main import MainHandler
@@ -83,6 +84,7 @@ class ContestWebServer(WebService):
                               "in cms.toml." % __name__)
 
         self.contest_id = contest_id
+        self.standings_cache = StandingsCache()
 
         if self.contest_id is None:
             HANDLERS.append((r"", MainHandler))

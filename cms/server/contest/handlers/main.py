@@ -78,6 +78,37 @@ class MainHandler(ContestHandler):
         self.render("overview.html", **self.r_params)
 
 
+class RankingHandler(ContestHandler):
+    @tornado.web.authenticated
+    @actual_phase_required(0, 1, 2, 3, 4)
+    @multi_contest
+    def get(self):
+        if self.r_params["ranking_mode"] == "disabled":
+            raise tornado.web.HTTPError(404)
+        self.render("ranking.html", **self.r_params)
+
+
+class RankingStatusHandler(ContestHandler):
+    refresh_cookie = False
+
+    @api_login_required
+    @actual_phase_required(0, 1, 2, 3, 4)
+    @multi_contest
+    def get(self):
+        if self.r_params["ranking_mode"] == "disabled":
+            raise tornado.web.HTTPError(404)
+        standings = self.get_standings()
+        position = standings.positions.get(self.current_user.user.username)
+        data = {"rank": position, "count": len(standings.rows)}
+        view = self.get_argument("view", "")
+        if view in ("preview", "full"):
+            template = self.service.jinja2_environment.get_template("ranking_table.html")
+            data["table"] = template.render(standings=standings, ranking_view=view,
+                                            **self.r_params)
+        self.set_header("Cache-Control", "private, no-store")
+        self.json(data)
+
+
 class RegistrationHandler(ContestHandler):
     """Registration handler.
 

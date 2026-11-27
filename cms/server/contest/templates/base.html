@@ -10,6 +10,9 @@
         <link rel="stylesheet" href="{{ static_url("static", "css", "bootstrap.css") }}">
         <link rel="stylesheet" href="{{ static_url("static", "cws_style.css") }}">
 
+        <link rel="stylesheet" href="{{ static_url("static", "theme.css") }}">
+        <link rel="stylesheet" href="{{ static_url("static", "contest.css") }}">
+        <script src="{{ static_url("static", "theme.js") }}"></script>
         <script src="{{ static_url("static", "jq", "jquery-3.6.0.min.js") }}"></script>
         {# For compatibility with Bootstrap 2.x #}
         <script src="{{ static_url("static", "jq", "jquery-migrate-3.3.2.min.js") }}"></script>
@@ -18,7 +21,8 @@
 
         {% block js %}{% endblock js %}
     </head>
-    <body>
+    <body class="contest-ui">
+        {% block standalone_tools %}<div class="standalone-tools">{% include "theme_button.html" %}</div>{% endblock %}
         {% block body %}{% endblock body %}
     </body>
 </html>
