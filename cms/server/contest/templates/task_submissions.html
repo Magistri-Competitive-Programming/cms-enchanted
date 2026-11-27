@@ -1,8 +1,9 @@
-{% import 'macro/submission.html' as macro_submission %}
-
 {% extends "contest.html" %}
+{% import "macro/submission.html" as macro_submission %}
 
-{% set page = "task_submissions" %}
+{% set page = page|default("task_submissions") %}
+{% set can_submit = contest.allow_unofficial_submission_before_analysis_mode if actual_phase in (1, 2)
+                    else (actual_phase in (0, 3) or participation.unrestricted) %}
 
 {% set score_type = get_score_type(dataset=task.active_dataset) %}
 
@@ -35,12 +36,12 @@ var TASK_LANGUAGES = {
 {% endfor %}
 };
 
-$(document).on("click", ".submission_list tbody tr td.status .details", function (event) {
+$(document).on("click", ".submission_list tbody tr td.status button.details", function (event) {
     var submission_id = $(this).parent().parent().attr("data-submission");
     var modal = $("#submission_detail");
     var modal_body = modal.children(".modal-body");
     modal_body.html('<div class="loading"><img src="{{ static_url("static", "loading.gif") }}"/>{% trans %}loading...{% endtrans %}</div>');
-    modal_body.load(utils.contest_url("tasks", "{{ task.name }}", "submissions", submission_id, "details"), function(response, status, xhr) {
+    modal_body.load(utils.contest_url("tasks", {{ task.name|tojson }}, "submissions", submission_id, "details"), function(response, status, xhr) {
         if(status != "success") {
             $(this).html("{% trans %}Error loading details, please refresh the page.{% endtrans %}");
             return;
@@ -127,7 +128,7 @@ update_scores = function (submission_id, data) {
             $("<img class=\"details\" src=\"{{ static_url("static", "loading.gif") }}\"/>"));
     } else {
         row.children("td.status").append(
-            $("<a class=\"details\">{% trans %}details{% endtrans %}</a>"));
+            $("<button type=\"button\" class=\"details\">{% trans %}details{% endtrans %}</button>"));
     }
     if (terminal_status) {
         update_score(
@@ -163,13 +164,16 @@ schedule_update_scores = function (submission_id) {
                 * (1.4 + hash * 0.2);
     }
     setTimeout(function () {
-        $.get(utils.contest_url("tasks", "{{ task.name }}", "submissions", submission_id), function (data) {
+        $.get(utils.contest_url("tasks", {{ task.name|tojson }}, "submissions", submission_id), function (data) {
             update_scores(submission_id, data);
         });
     }, schedule_update_scores.delays[submission_id]);
 };
 
 $(document).ready(function () {
+    $("#submit_solution form").on("reset", function () {
+        $(this).find("select[name=language] option").prop("disabled", false);
+    });
     $('.submission_list tbody tr[data-status][data-status!="{{ SubmissionResult.COMPILATION_FAILED }}"][data-status!="{{ SubmissionResult.SCORED }}"]').each(function (idx, elem) {
         schedule_update_scores($(this).attr("data-submission"));
     });
@@ -179,11 +183,15 @@ $(document).ready(function () {
 
 {% block core %}
 
-<div class="span9 task_submissions">
+<div class="span9 task_submissions{% if page == 'task_description' %} task_description{% endif %}">
 
-<div class="page-header">
-    <h1>{% trans name=task.title, short_name=task.name %}{{ name }} ({{ short_name }}) <small>submissions</small>{% endtrans %}</h1>
+<div class="page-header task-header">
+    <span class="task-code">{{ task.name }}</span>
+    <h1>{{ task.title }}</h1>
+    {% block task_links %}{% endblock %}
 </div>
+
+{% block statement %}{% endblock %}
 
 {% if score_type is defined %}
     {% set two_task_scores = score_type.max_public_score > 0
@@ -239,9 +247,9 @@ $(document).ready(function () {
 </div>
 {% endif %}
 
-{% if actual_phase == 0 or actual_phase == 3 or participation.unrestricted or (0 <= actual_phase <= 3 and contest.allow_unofficial_submission_before_analysis_mode) %}
+{% if can_submit %}
 
-<h2 style="margin-bottom: 10px">{% trans %}Submit a solution{% endtrans %}</h2>
+<h2 id="submit">{% trans %}Submit a solution{% endtrans %}</h2>
 
   {% set task_type = get_task_type(dataset=task.active_dataset) %}
   {% if task_type.ALLOW_PARTIAL_SUBMISSION %}
@@ -249,17 +257,18 @@ $(document).ready(function () {
   {% endif %}
 
   {% if submissions_left is not none %}
-    <div class="span5">
+    <div class="quota">
         <p>
         {% trans submissions_left=submissions_left %}You can submit {{ submissions_left }} more solution(s).{% endtrans %}
         </p>
     </div>
   {% endif %}
 
-<div id="submit_solution" class="row">
-    <div class="span5">
+<div id="submit_solution">
+    <div>
         <form class="form-horizontal" enctype="multipart/form-data" action="{{ contest_url("tasks", task.name, "submit") }}" method="POST">
             {{ xsrf_form_html|safe }}
+            {% if page == "task_description" %}<input type="hidden" name="from_task" value="1">{% endif %}
             <fieldset>
   {% for filename in task.submission_format %}
                 <div class="control-group">
@@ -274,10 +283,11 @@ $(document).ready(function () {
   {% endfor %}
   {% if task.submission_format|any("endswith", ".%l") %}
                 <div class="control-group">
+                    <label class="control-label" for="solution-language">{% trans %}Language{% endtrans %}</label>
                     <div class="controls">
-                        <select name="language">
+                        <select name="language" id="solution-language">
   {% for lang in task.get_allowed_languages() or [] %}
-                            <option value="{{ lang }}">{{ lang }}</option>
+                            <option value="{{ lang }}">{{ (lang|to_language).name }}</option>
   {% endfor %}
                         </select>
                     </div>
@@ -293,9 +303,10 @@ $(document).ready(function () {
         </form>
     </div>
   {% if task.submission_format|length > 1 and not task.submission_format|any("endswith", ".%l") %}
-    <div class="span4">
+    <div>
         <form class="form-horizontal" enctype="multipart/form-data" action="{{ contest_url("tasks", task.name, "submit") }}" method="POST">
             {{ xsrf_form_html|safe }}
+            {% if page == "task_description" %}<input type="hidden" name="from_task" value="1">{% endif %}
             <fieldset>
                 <div class="control-group">
                     <label class="control-label" for="input_zip">{% trans %}submission.zip{% endtrans %}</label>
@@ -317,7 +328,7 @@ $(document).ready(function () {
 
 {% endif %}
 
-<h2 style="margin: 40px 0 10px">{% trans %}Previous submissions{% endtrans %}</h2>
+<h2 id="submissions">{% trans %}Previous submissions{% endtrans %}</h2>
 
 {% if can_use_tokens_in_contest and actual_phase == 0 %}
 <div style="padding-bottom:10px">
