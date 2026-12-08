@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 
+{% set show_ranking = participation is defined and ranking_mode != "disabled" and (actual_phase >= 0 or participation.unrestricted) %}
+{% if show_ranking %}{% set standings = handler.get_standings() %}{% endif %}
+
+{% block standalone_tools %}{% endblock %}
+
 {% block title %}
     {{ contest.description }}
 {% endblock title %}
@@ -38,7 +43,18 @@ $(document).ready(function () {
     utils.update_unread_count(0{% if page == "communication" %}, 0{% endif %});
     utils.update_notifications(true);
     setInterval(function() { utils.update_notifications(); }, 30000);
-    $('#main').css('top', $('#navigation_bar').outerHeight());
+    var badge = document.getElementById("rank-position");
+    if (badge) {
+        var board = document.getElementById("ranking-table");
+        setInterval(function () {
+            if (document.hidden) return;
+            $.getJSON(utils.contest_url("ranking", "status"), {view: board ? board.dataset.view : ""})
+                .done(function (data) {
+                    badge.textContent = data.rank == null ? "—" : "#" + data.rank + " / " + data.count;
+                    if (board) board.innerHTML = data.table;
+                });
+        }, 30000);
+    }
 });
     {% endif %}
 
@@ -47,36 +63,40 @@ $(document).ready(function () {
 {% endblock js %}
 
 {% block body %}
-        <div id="navigation_bar" class="navbar navbar-fixed-top">
-            <div class="navbar-inner">
-                <div class="container">
-                    <a class="brand" href="{{ contest_url() }}">{{ contest.description }}</a>
-{% if available_translations|length > 1 %}
-                    <p class="navbar-text pull-right">
-                        <select id="lang" class="form-control btn btn-info" onchange="utils.switch_lang()">
-                            <option value=""{% if cookie_translation is none %} selected{% endif %}>{% trans lang=automatic_translation.name %}Automatic ({{ lang }}){% endtrans %}</option>
-                        {% for lang_code, t in available_translations|dictsort(by="key") %}
-                            <option value="{{ lang_code }}"{% if t == cookie_translation %} selected{% endif %}>{{ t.name }}</option>
-                        {% endfor %}
-                        </select>
-                    </p>
-{% endif %}
-{% if participation is defined %}
-                    <form action="{{ contest_url("logout") }}" method="POST" class="navbar-form pull-right">
-                        {{ xsrf_form_html|safe }}
-                        <button type="submit" class="btn btn-warning">{% trans %}Logout{% endtrans %}</button>
-                    </form>
-                    <p class="navbar-text pull-right">
-                        {% trans first_name=user.first_name,
-                                 last_name=user.last_name,
-                                 username=user.username %}
-                            Logged in as <strong>{{ first_name }} {{ last_name }}</strong> <em>({{ username }})</em>
-                        {% endtrans %}
-                    </p>
-{% endif %}
-                </div>
-            </div>
+<header id="navigation_bar" class="workspace-bar">
+    <div class="bar-inner">
+        <a class="workspace-brand" href="{{ contest_url() }}">
+            <span class="cms-mark" aria-hidden="true">/&gt;</span>
+            <span>{{ contest.description }}</span>
+        </a>
+        <div class="bar-actions">
+            {% if show_ranking %}
+            {% set position = standings.positions.get(user.username) %}
+            <a class="ranking-shortcut" href="{{ contest_url('ranking') }}">
+                <span>{% trans %}Ranking{% endtrans %}</span>
+                <span class="visually-hidden">{% trans %}Your position{% endtrans %}</span>
+                <strong id="rank-position">{{ ("#" ~ position ~ " / " ~ standings.rows|length) if position else "—" }}</strong>
+            </a>
+            {% endif %}
+            {% if available_translations|length > 1 %}
+            <select id="lang" aria-label="{% trans %}Interface language{% endtrans %}" onchange="utils.switch_lang()">
+                <option value=""{% if cookie_translation is none %} selected{% endif %}>{% trans lang=automatic_translation.name %}Automatic ({{ lang }}){% endtrans %}</option>
+                {% for lang_code, t in available_translations|dictsort(by="key") %}
+                <option value="{{ lang_code }}"{% if t == cookie_translation %} selected{% endif %}>{{ t.name }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            {% include "theme_button.html" %}
+            {% if participation is defined %}
+            <span class="bar-user" title="{{ user.first_name }} {{ user.last_name }}">{{ user.username }}</span>
+            <form action="{{ contest_url("logout") }}" method="POST">
+                {{ xsrf_form_html|safe }}
+                <button type="submit" class="btn">{% trans %}Logout{% endtrans %}</button>
+            </form>
+            {% endif %}
         </div>
+    </div>
+</header>
 {% if participation is undefined %}
     {% if handler.get_argument("login_error", "") != "" %}
         <div id="notifications" class="notifications">
@@ -157,7 +177,7 @@ $(document).ready(function () {
         <!-- End -->
         <div id="main" class="container">
             <div class="row">
-                <div class="span3">
+                <aside class="span3 contest-sidebar">
                     <h3 id="server_time_box">
                         <span id="server_time_label">{% trans %}Server time:{% endtrans %}</span>
                         <span id="server_time"></span>
@@ -166,7 +186,8 @@ $(document).ready(function () {
                         <span id="countdown_label"></span>
                         <span id="countdown"></span>
                     </h3>
-                    <div class="well" style="padding: 8px 0;">
+                    <button type="button" class="nav-disclosure" data-nav-toggle="contest-menu" aria-expanded="false">{% trans %}Menu{% endtrans %}</button>
+                    <div id="contest-menu" class="well">
                         <ul class="nav nav-list">
 
                             <li{% if page == "overview" %} class="active"{% endif %}>
@@ -178,15 +199,13 @@ $(document).ready(function () {
                                 </a>
                             </li>
     {% if actual_phase >= 0 or participation.unrestricted %}
+                            <li class="nav-header">{% trans %}Task overview{% endtrans %}</li>
         {% for t_iter in contest.tasks %}
-                            <li class="nav-header">
-                                {{ t_iter.name }}
-                            </li>
-                            <li{% if page == "task_description" and task == t_iter %} class="active"{% endif %}>
-                                <a href="{{ contest_url("tasks", t_iter.name, "description") }}">{% trans %}Statement{% endtrans %}</a>
-                            </li>
-                            <li{% if page == "task_submissions" and task == t_iter %} class="active"{% endif %}>
-                                <a href="{{ contest_url("tasks", t_iter.name, "submissions") }}">{% trans %}Submissions{% endtrans %}</a>
+                            <li{% if page in ("task_description", "task_submissions") and task == t_iter %} class="active"{% endif %}>
+                                <a href="{{ contest_url("tasks", t_iter.name, "description") }}">
+                                    <span class="nav-code">{{ t_iter.name }}</span>
+                                    {% if t_iter.title != t_iter.name %}{{ t_iter.title }}{% endif %}
+                                </a>
                             </li>
         {% endfor %}
     {% endif %}
@@ -208,7 +227,7 @@ $(document).ready(function () {
                     {% trans %}is released under the{% endtrans %}
                     <a href="https://www.gnu.org/licenses/agpl" rel="license noreferrer" target="_blank">{% trans %}GNU Affero General Public License{% endtrans %}</a>.
                     </span>
-                </div>
+                </aside>
     {% block core %}{% endblock core %}
             </div>
         </div>

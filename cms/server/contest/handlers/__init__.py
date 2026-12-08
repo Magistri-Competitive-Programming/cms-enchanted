@@ -48,6 +48,8 @@ from .main import (
     LoginHandler,
     LogoutHandler,
     RegistrationHandler,
+    RankingHandler,
+    RankingStatusHandler,
     StartHandler,
     NotificationsHandler,
     DocumentationHandler,
@@ -70,6 +72,8 @@ HANDLERS = [
     (r"/start", StartHandler),
     (r"/notifications", NotificationsHandler),
     (r"/documentation", DocumentationHandler),
+    (r"/ranking", RankingHandler),
+    (r"/ranking/status", RankingStatusHandler),
     # Tasks
     (r"/tasks/(.*)/description", TaskDescriptionHandler),
     (r"/tasks/(.*)/statements/([^/]*)(?:/.*)?", TaskStatementViewHandler),

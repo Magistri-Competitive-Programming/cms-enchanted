@@ -1,0 +1,10 @@
+{% extends "contest.html" %}
+{% set page = "ranking" %}
+
+{% block core %}
+<main class="span9">
+    <div class="page-header"><h1>{% trans %}Ranking{% endtrans %}</h1></div>
+    {% set ranking_view = "full" %}
+    <div id="ranking-table" data-view="full">{% include "ranking_table.html" %}</div>
+</main>
+{% endblock %}

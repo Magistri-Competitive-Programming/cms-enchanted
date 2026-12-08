@@ -1,97 +1,85 @@
-{% extends "contest.html" %}
-
+{% extends "task_submissions.html" %}
 {% set page = "task_description" %}
 
-{# This macro includes the filename as the last component as a hack for chrome
-   to display the correct page title (which it pulls from just the last
-   component of the URL). It's completely ignored by the server. #}
-{% macro statement_url(lang_code) -%}
-{{ contest_url("tasks", task.name, "statements", lang_code, task.name + "." + lang_code + ".pdf") }}
+{% macro statement_url(code) -%}
+    {%- if code -%}
+        {{ contest_url("tasks", task.name, "statements", code, task.name ~ "." ~ code ~ ".pdf") }}
+    {%- else -%}
+        {{ contest_url("tasks", task.name, "statements", "") }}
+    {%- endif -%}
 {%- endmacro %}
 
-{% block core %}
+{% block task_links %}
+<nav class="task-links" aria-label="{{ task.title }}">
+    <a href="#statement">{% trans %}Statement{% endtrans %}</a>
+    {% if can_submit %}
+    <a href="#submit">{% trans %}Submit a solution{% endtrans %}</a>
+    {% endif %}
+    <a href="#submissions">{% trans %}Previous submissions{% endtrans %}</a>
+</nav>
+{% endblock %}
 
-
-<div class="span9 task_description">
-
-
-<div class="page-header">
-    <h1>{% trans name=task.title, short_name=task.name %}{{ name }} ({{ short_name }}) <small>description</small>{% endtrans %}</h1>
-</div>
-
-
-<h2>{% trans %}Statement{% endtrans %}</h2>
-
-{% if task.statements|length == 0 %}
-<div class="row statement no_statements">
-    <div class="span9">
-        {% trans %}no statement available{% endtrans %}
-    </div>
-</div>
-{% elif task.statements|length == 1 %}
-<div class="row statement one_statement">
-    <div class="span9">
-    {% for lang_code in task.statements %}
-        <a href="{{ statement_url(lang_code) }}" target="_blank" class="btn btn-large btn-success">{% trans %}Download task statement{% endtrans %}</a>
-    {% endfor %}
-    </div>
-</div>
-{% else %}
-<div class="statement many_statements">
-    <div class="main_statements">
-        <p>
-            {% trans %}The statement for this task is available in multiple versions, in different languages.{% endtrans %}
-            {%+ trans %}You can see (and download) all of them using the list on the right.{% endtrans %}
-            {%+ trans %}Some suggested translations follow.{% endtrans %}
-        </p>
-    {% for statement in task.statements.values()|sort(attribute="language") %}
-        {% if statement.language in task.primary_statements %}
-        <a href="{{ statement_url(statement.language) }}" target="_blank" class="btn btn-large btn-success">
-            {% set language_name = statement.language|format_locale %}
-            {% if statement.language != language_name %}
-                {% trans lang=language_name %}Statement in <b>{{ lang }}</b>{% endtrans %}
-            {% else %}
-                {% trans lang=language_name %}Statement in {{ lang }}{% endtrans %}
+{% block statement %}
+<section class="statement-panel" id="statement">
+    <div class="section-tools">
+        <h2>{% trans %}Statement{% endtrans %}</h2>
+        {% if task.statements %}
+        {% set codes = task.statements|sort %}
+        {% set preferred = (user.preferred_languages + [translation.identifier] + task.primary_statements + codes)|select("in", codes)|first %}
+        <div class="pdf-tools">
+            {% if codes|length > 1 %}
+            <select id="statement-language" aria-label="{% trans %}Statement language{% endtrans %}">
+                {% for code in codes %}
+                <option value="{{ statement_url(code) }}"{% if code == preferred %} selected{% endif %}>{{ code|format_locale if code else _("Default") }}</option>
+                {% endfor %}
+            </select>
             {% endif %}
-        </a>
-        {% endif %}
-    {% endfor %}
-    {% for statement in task.statements.values()|sort(attribute="language") %}
-        {% if statement.language in participation.user.preferred_languages and statement.language not in task.primary_statements %}
-        <a href="{{ statement_url(statement.language) }}" target="_blank" class="btn btn-large">
-            {% set language_name = statement.language|format_locale %}
-            {% if statement.language != language_name %}
-                {% trans lang=language_name %}Statement in <b>{{ lang }}</b>{% endtrans %}
-            {% else %}
-                {% trans lang=language_name %}Statement in {{ lang }}{% endtrans %}
-            {% endif %}
-        </a>
-        {% endif %}
-    {% endfor %}
-    </div>
-    <div class="all_statements well">
-        <div>
-            <ul>
-    {% for statement in task.statements.values()|sort(attribute="language") %}
-                <li>
-                    <a href="{{ statement_url(statement.language) }}" target="_blank">
-        {% set language_name = statement.language|format_locale %}
-        {% if statement.language != language_name %}
-            {% trans lang=language_name %}<b>{{ lang }}</b>{% endtrans %}
-        {% else %}
-            {% trans lang=language_name %}{{ lang }}{% endtrans %}
-        {% endif %}
-                    </a>
-                </li>
-    {% endfor %}
-            </ul>
+            <a class="btn" id="statement-link" href="{{ statement_url(preferred) }}" target="_blank" rel="noopener">{% trans %}Open PDF{% endtrans %} ↗</a>
         </div>
+        {% endif %}
     </div>
-</div>
+    {% if task.statements %}
+    <iframe id="statement-viewer" src="{{ statement_url(preferred) }}" title="{{ task.title }} — {{ _("Statement") }}"></iframe>
+    {% else %}
+    <p>{% trans %}no statement available{% endtrans %}</p>
+    {% endif %}
+</section>
+
+{% if task.attachments|length > 0 %}
+    <h2>{% trans %}Attachments{% endtrans %}</h2>
+    <div id="attachments">
+        <ul>
+    {% for filename, attachment in task.attachments|dictsort(by="key") %}
+        {% set mime_type = get_mimetype_for_file_name(filename) %}
+        {% if mime_type is not none %}
+            {% set type_icon = get_icon_for_mimetype(mime_type) %}
+        {% else %}
+            {% set type_icon = none %}
+        {% endif %}
+        {% set file_size = handler.application.service.file_cacher.get_size(attachment.digest) %}
+            <li>
+                <a href="{{ contest_url("tasks", task.name, "attachments", filename) }}" class="btn">
+            {% if type_icon is not none %}
+                    <img src="{{ static_url("static", "img", "mimetypes", "%s.png"|format(type_icon)) }}" alt="{{ mime_type }}" />
+            {% else %}
+                    <img src="{{ static_url("static", "img", "mimetypes", "unknown.png") }}" alt="{% trans %}unknown{% endtrans %}" />
+            {% endif %}
+                    <span class="first_line">
+                        <span class="name">{{ filename }}</span>
+                        <span class="size">{{ file_size|format_size }}</span>
+                    </span>
+            {% if mime_type is not none %}
+                    <span class="type">{{ translation.translate_mimetype(mime_type) }}</span>
+            {% endif %}
+                </a>
+            </li>
+    {% endfor %}
+        </ul>
+    </div>
 {% endif %}
 
-
-<h2>{% trans %}Some details{% endtrans %}</h2>
+<details class="task-specs">
+<summary>{% trans %}Some details{% endtrans %}</summary>
 
 <table class="table table-bordered table-nohover" style="table-layout: fixed">
     <colgroup>
@@ -168,41 +156,13 @@
 {% endif %}
     </tbody>
 </table>
+</details>
+{% endblock %}
 
-
-
-{% if task.attachments|length > 0 %}
-    <h2>{% trans %}Attachments{% endtrans %}</h2>
-    <div id="attachments">
-        <ul>
-    {% for filename, attachment in task.attachments|dictsort(by="key") %}
-        {% set mime_type = get_mimetype_for_file_name(filename) %}
-        {% if mime_type is not none %}
-            {% set type_icon = get_icon_for_mimetype(mime_type) %}
-        {% else %}
-            {% set type_icon = none %}
-        {% endif %}
-        {% set file_size = handler.application.service.file_cacher.get_size(attachment.digest) %}
-            <li>
-                <a href="{{ contest_url("tasks", task.name, "attachments", filename) }}" class="btn">
-            {% if type_icon is not none %}
-                    <img src="{{ static_url("static", "img", "mimetypes", "%s.png"|format(type_icon)) }}" alt="{{ mime_type }}" />
-            {% else %}
-                    <img src="{{ static_url("static", "img", "mimetypes", "unknown.png") }}" alt="{% trans %}unknown{% endtrans %}" />
-            {% endif %}
-                    <span class="first_line">
-                        <span class="name">{{ filename }}</span>
-                        <span class="size">{{ file_size|format_size }}</span>
-                    </span>
-            {% if mime_type is not none %}
-                    <span class="type">{{ translation.translate_mimetype(mime_type) }}</span>
-            {% endif %}
-                </a>
-            </li>
-    {% endfor %}
-        </ul>
-    </div>
-{% endif %}
-
-</div>
-{% endblock core %}
+{% block additional_js %}
+{{ super() }}
+$(document).on("change", "#statement-language", function () {
+    $("#statement-viewer").attr("src", this.value);
+    $("#statement-link").attr("href", this.value);
+});
+{% endblock %}

@@ -965,3 +965,47 @@ msgstr ""
 msgid "Your request has been discarded because you already used a token on that submission."
 msgstr ""
 
+msgid "Language"
+msgstr ""
+
+msgid "Statement language"
+msgstr ""
+
+msgid "Default"
+msgstr ""
+
+msgid "Open PDF"
+msgstr ""
+
+msgid "Ranking"
+msgstr ""
+
+msgid "Your position"
+msgstr ""
+
+msgid "Full ranking"
+msgstr ""
+
+msgid "Public scores"
+msgstr ""
+
+msgid "Official scores"
+msgstr ""
+
+msgid "Position"
+msgstr ""
+
+msgid "you"
+msgstr ""
+
+msgid "No ranked contestants yet."
+msgstr ""
+
+msgid "Dark theme"
+msgstr ""
+
+msgid "Menu"
+msgstr ""
+
+msgid "Interface language"
+msgstr ""

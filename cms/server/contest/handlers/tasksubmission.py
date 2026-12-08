@@ -115,14 +115,20 @@ class SubmitHandler(ContestHandler):
             query_args["submission_id"] = \
                 encrypt_number(submission.id, config.web_server.secret_key)
 
-        self.redirect(self.contest_url("tasks", task.name, "submissions",
-                                       **query_args))
+        if self.get_argument("from_task", "") == "1":
+            self.redirect(self.contest_url("tasks", task.name, "description",
+                                           **query_args) + "#submissions")
+        else:
+            self.redirect(self.contest_url("tasks", task.name, "submissions",
+                                           **query_args))
 
 
 class TaskSubmissionsHandler(ContestHandler):
     """Shows the data of a task in the contest.
 
     """
+    template_name = "task_submissions.html"
+
     @tornado.web.authenticated
     @actual_phase_required(0, 1, 2, 3, 4)
     @multi_contest
@@ -176,7 +182,7 @@ class TaskSubmissionsHandler(ContestHandler):
         tokens_info = tokens_available(participation, task, self.timestamp)
 
         download_allowed = self.contest.submissions_download_allowed
-        self.render("task_submissions.html",
+        self.render(self.template_name,
                     task=task, submissions=submissions,
                     public_score=public_score,
                     tokened_score=tokened_score,

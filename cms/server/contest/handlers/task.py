@@ -41,26 +41,18 @@ import tornado.web
 
 from cms.server import multi_contest
 from cmscommon.mimetypes import get_type_for_file_name
-from .contest import ContestHandler, FileHandler
+from .contest import FileHandler
+from .tasksubmission import TaskSubmissionsHandler
 from ..phase_management import actual_phase_required
 
 
 logger = logging.getLogger(__name__)
 
 
-class TaskDescriptionHandler(ContestHandler):
-    """Shows the data of a task in the contest.
+class TaskDescriptionHandler(TaskSubmissionsHandler):
+    """Display the statement alongside the contestant's submissions."""
 
-    """
-    @tornado.web.authenticated
-    @actual_phase_required(0, 1, 2, 3, 4)
-    @multi_contest
-    def get(self, task_name):
-        task = self.get_task(task_name)
-        if task is None:
-            raise tornado.web.HTTPError(404)
-
-        self.render("task_description.html", task=task, **self.r_params)
+    template_name = "task_description.html"
 
 
 class TaskStatementViewHandler(FileHandler):

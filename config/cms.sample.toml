@@ -132,6 +132,11 @@ cookie_duration = 10800
 # want to set this value to 1.
 num_proxies_used = 0
 
+# Contestant standings use official submissions and public testcase scores.
+# "official" publishes the full scores used by the admin ranking, including
+# private testcases. "disabled" hides the standings and position indicator.
+ranking_mode = "public"
+
 # If CWSs write submissions to disk before storing them in the DB, and
 # where to save them. %s = DATA_DIR.
 submit_local_copy = true

@@ -197,6 +197,7 @@ class ContestHandler(BaseHandler):
         ret = super().render_params()
 
         ret["contest"] = self.contest
+        ret["ranking_mode"] = config.contest_web_server.ranking_mode
 
         if self.contest_url is not None:
             ret["contest_url"] = self.contest_url
@@ -243,6 +244,10 @@ class ContestHandler(BaseHandler):
             ret["tokens_tasks"] = TOKEN_MODE_MIXED
 
         return ret
+
+    def get_standings(self):
+        return self.service.standings_cache.get(
+            self.contest, self.r_params["ranking_mode"] == "public")
 
     def get_login_url(self):
         """The login url depends on the contest name, so we can't just

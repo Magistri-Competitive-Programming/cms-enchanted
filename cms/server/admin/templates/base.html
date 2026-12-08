@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="shortcut icon" href="{{ static_url("static", "favicon.ico") }}" />
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "reset.css") }}">
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "aws_style.css") }}">
@@ -13,6 +14,9 @@
     <script src="{{ static_url("static", "jq", "jqplot.enhancedLegendRenderer.min.js") }}"></script>
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "jq", "jquery.jqplot.min.css") }}"/>
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "prism.css") }}">
+    <link rel="stylesheet" href="{{ static_url("static", "theme.css") }}">
+    <link rel="stylesheet" href="{{ static_url("static", "admin.css") }}">
+    <script src="{{ static_url("static", "theme.js") }}"></script>
     <script src="{{ static_url("static", "prism.js") }}" data-manual></script>
 
     {% if contest is none %}
@@ -61,6 +65,11 @@ $(document).ready(init);
     </script>
   </head>
   <body class="admin">
+    <header class="admin-bar">
+      <a class="workspace-brand" href="{{ url() }}"><span class="cms-mark" aria-hidden="true">/&gt;</span> CMS <span class="admin-context">Administration</span></a>
+      <button type="button" class="nav-disclosure" data-nav-toggle="sidebar" aria-expanded="false">Menu</button>
+      {% include "theme_button.html" %}
+    </header>
     <div id="global">
       <div id="sidebar">
 {% if admin is undefined %}

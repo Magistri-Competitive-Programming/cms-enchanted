@@ -28,14 +28,18 @@ official (boolean): whether to display only the official (true) or unofficial
 {% set gettext = translation.gettext %}
 {% set score_type = get_score_type(dataset=task.active_dataset) %}
 {% set show_date = not submissions|map(attribute="timestamp")|all("today") %}
+<div class="submission-scroll">
 <table class="submission_list table table-bordered table-striped">
 {% set num_cols = 2 %}
+    {% set show_language = task.submission_format|any("endswith", ".%l") %}
+    {% if show_language %}{% set num_cols = num_cols + 1 %}{% endif %}
     <colgroup>
 {% if show_date %}
         <col class="datetime"/>
 {% else %}
         <col class="time"/>
 {% endif %}
+        {% if show_language %}<col class="language"/>{% endif %}
         <col class="status"/>
 {% if score_type is defined %}
     {% if 0 < score_type.max_public_score < score_type.max_score %}
@@ -63,6 +67,7 @@ official (boolean): whether to display only the official (true) or unofficial
 {% else %}
             <th class="time">{% trans %}Time{% endtrans %}</th>
 {% endif %}
+            {% if show_language %}<th>{% trans %}Language{% endtrans %}</th>{% endif %}
             <th class="status">{% trans %}Status{% endtrans %}</th>
 {% if score_type is defined %}
     {% if 0 < score_type.max_public_score < score_type.max_score %}
@@ -110,6 +115,7 @@ official (boolean): whether to display only the official (true) or unofficial
     {% endif %}
     </tbody>
 </table>
+</div>
 {%- endmacro %}
 
 {% macro row(url, static_url, contest_url, translation, xsrf_form_html,
@@ -149,13 +155,14 @@ submissions_download_allowed (bool): whether to allow users to download
 {% else %}
     <td class="time">{{ s.timestamp|format_time }}</td>
 {% endif %}
+    {% if task.submission_format|any("endswith", ".%l") %}<td>{{ s.language or "—" }}</td>{% endif %}
     <td class="status">
 {% if status == SubmissionResult.COMPILING %}
         {% trans %}Compiling...{% endtrans %}
       <img class="details" src="{{ static_url("static", "loading.gif") }}" />
 {% elif status == SubmissionResult.COMPILATION_FAILED %}
         {% trans %}Compilation failed{% endtrans %}
-        <a class="details">{% trans %}details{% endtrans %}</a>
+        <button type="button" class="details">{% trans %}details{% endtrans %}</button>
 {% elif status == SubmissionResult.EVALUATING %}
         {% trans %}Evaluating...{% endtrans %}
       <img class="details" src="{{ static_url("static", "loading.gif") }}" />
@@ -164,7 +171,7 @@ submissions_download_allowed (bool): whether to allow users to download
       <img class="details" src="{{ static_url("static", "loading.gif") }}" />
 {% elif status == SubmissionResult.SCORED %}
         {% trans %}Evaluated{% endtrans %}
-        <a class="details">{% trans %}details{% endtrans %}</a>
+        <button type="button" class="details">{% trans %}details{% endtrans %}</button>
 {% endif %}
     </td>
 {% if score_type is defined and score_type.max_public_score > 0 %}
