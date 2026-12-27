@@ -198,12 +198,18 @@ class BaseHandler(CommonRequestHandler):
 
 class ContestListHandler(BaseHandler):
     def get(self):
+        from .training_contest import TRAINING_CONTEST
+
         self.r_params = self.render_params()
+        self.set_header("Cache-Control", "private, no-store")
+        self.set_header("Content-Language", "it")
+        self.set_header("Content-Security-Policy",
+                        "default-src 'self'; img-src 'self' blob:; "
+                        "base-uri 'none'; form-action 'self'; object-src 'none'")
         # We need this to be computed for each request because we want to be
         # able to import new contests without having to restart CWS.
-        contest_list = dict()
-        for contest in self.sql_session.query(Contest).all():
-            contest: Contest
-            contest_list[contest.name] = contest
+        contest_list = self.sql_session.query(Contest.name, Contest.description)\
+            .filter(Contest.name != TRAINING_CONTEST)\
+            .order_by(Contest.description).all()
         self.render("contest_list.html", contest_list=contest_list,
                     **self.r_params)

@@ -3,7 +3,15 @@
 
 {% block core %}
 <main class="span9">
-    <div class="page-header"><h1>{% trans %}Ranking{% endtrans %}</h1></div>
+    <div class="page-header section-tools">
+        <h1>{% trans %}Ranking{% endtrans %}</h1>
+        {% if archive_url is defined %}
+        <a href="{{ archive_url }}">Archivio MagiCP →</a>
+        {% elif multi and phase == 0 %}
+        <a href="{{ url() }}/#/classifiche/{{ contest.id }}">Classifica sul portale →</a>
+        {% endif %}
+    </div>
+    {% if phase == 0 %}<p class="help-block">Aggiornamento automatico ogni 5 secondi.</p>{% endif %}
     {% set ranking_view = "full" %}
     <div id="ranking-table" data-view="full">{% include "ranking_table.html" %}</div>
 </main>

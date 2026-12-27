@@ -47,6 +47,7 @@ PACKAGE_DATA = {
         "contest/static/img/*.*",
         "contest/static/img/mimetypes/*.*",
         "contest/static/js/*.*",
+        "contest/static/magicp/*.*",
         "contest/templates/*.*",
         "contest/templates/macro/*.*",
     ],

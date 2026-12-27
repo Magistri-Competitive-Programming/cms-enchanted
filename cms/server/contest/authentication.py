@@ -25,6 +25,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+import hmac
 import ipaddress
 import json
 import logging
@@ -41,13 +42,45 @@ from cmscommon.crypto import validate_password
 from cmscommon.datetime import make_datetime, make_timestamp
 
 
-__all__ = ["validate_login", "authenticate_request"]
+__all__ = ["validate_login", "authenticate_request", "password_proof",
+           "login_cookie", "set_login_cookie", "registration_open"]
 
 
 logger = logging.getLogger(__name__)
 
 
 AnyIPAddress: typing.TypeAlias = ipaddress.IPv4Address | ipaddress.IPv6Address
+
+
+def registration_open(contest: Contest, now: datetime) -> bool:
+    """Keep archived standings closed to new self-registrations."""
+    return (contest.allow_registration and contest.main_group is not None
+            and now <= contest.main_group.stop)
+
+
+def password_proof(user: User, password: str) -> str:
+    """Bind signed, readable session data to the current CMS credential.
+
+    Never send the stored credential to the browser. CMS supports both
+    bcrypt and plaintext credentials for organizer-provisioned accounts.
+    """
+    payload = json.dumps(["cms-session", user.id, user.username, password])
+    return hmac.digest(bytes.fromhex(config.web_server.secret_key),
+                       payload.encode(), "sha256").hex()
+
+
+def login_cookie(user: User, password: str, timestamp: datetime) -> bytes:
+    return json.dumps([user.username, password_proof(user, password),
+                       make_timestamp(timestamp), False]).encode()
+
+
+def set_login_cookie(handler, name: str, value: bytes):
+    handler.set_secure_cookie(
+        name, value, expires_days=None,
+        max_age=config.contest_web_server.cookie_duration,
+        httponly=True, secure=handler.request.protocol == "https",
+        samesite="Lax",
+    )
 
 
 def get_password(participation: Participation) -> str:
@@ -167,11 +200,7 @@ def validate_login(
                 "contest %s, at %s", ip_address, username, contest.name,
                 timestamp)
 
-    # If hashing is used, the cookie stores the hashed password so that
-    # the expensive bcrypt call doesn't need to be done at every request.
-    return (participation,
-            json.dumps([username, correct_password, make_timestamp(timestamp), False])
-                .encode("utf-8"))
+    return participation, login_cookie(participation.user, correct_password, timestamp)
 
 
 class AmbiguousIPAddress(Exception):
@@ -359,13 +388,13 @@ def _authenticate_request_from_cookie_or_authorization_header(
     try:
         cookie: typing.Any = json.loads(cookie.decode("utf-8"))
         username: str = cookie[0]
-        password: str = cookie[1]
+        credential: bytes = cookie[1].encode("utf-8")
         last_update = make_datetime(cookie[2])
         impersonated: bool = cookie[3]
     except Exception as e:
         # Cookies are stored securely and thus cannot be tampered with:
         # this is either a programming or a configuration error.
-        logger.warning("Invalid cookie (%s): %s", e, cookie)
+        logger.warning("Invalid cookie (%s)", e)
         return None, None, False
 
     # Reject if password authentication is disabled and it's not an impersonation cookie/header.
@@ -399,15 +428,17 @@ def _authenticate_request_from_cookie_or_authorization_header(
         return None, None, False
 
     if impersonated:
-        correct_password = ""
+        proof = ""
         logger.info("Successful impersonation of user %r, on contest %s, "
                     "returning from %s, at %s", username, contest.name, last_update,
                     timestamp)
     else:
-        # We compare hashed password because it would be too expensive to
-        # re-hash the user-provided plaintext password at every request.
         correct_password = get_password(participation)
-        if password != correct_password:
+        proof = password_proof(participation.user, correct_password)
+        # Accept already signed sessions from earlier CWS releases until
+        # expiry. The next refresh always replaces them with a proof.
+        if not (hmac.compare_digest(credential, proof.encode())
+                or hmac.compare_digest(credential, correct_password.encode())):
             log_failed_attempt("wrong password")
             return None, None, False
 
@@ -415,9 +446,7 @@ def _authenticate_request_from_cookie_or_authorization_header(
                     "returning from %s, at %s", username, contest.name, last_update,
                     timestamp)
 
-    # We store the hashed password (if hashing is used) so that the
-    # expensive bcrypt hashing doesn't need to be done at every request.
     return (participation,
-            json.dumps([username, correct_password, make_timestamp(timestamp), impersonated])
+            json.dumps([username, proof, make_timestamp(timestamp), impersonated])
                 .encode("utf-8"),
             impersonated)

@@ -137,6 +137,20 @@ num_proxies_used = 0
 # private testcases. "disabled" hides the standings and position indicator.
 ranking_mode = "public"
 
+# MagiCP portal (multi-contest CWS only). Creating an account does not
+# enroll it in a contest. Each contest has its own registration policy.
+portal_registration = true
+# Trusted CMS contestant accounts can enroll other users in contests,
+# publish practice problems, moderate tags and display an ADMIN badge.
+# These accounts have no additional access to the AdminWebServer.
+portal_admins = []
+# Keep usernames, avatars and scores visible after all groups finish.
+# Live results are public regardless of this flag. For private standings
+# during and after a contest, use ranking_mode = "disabled".
+public_archive = true
+# Include full scores in the archive even if live results are public-only.
+archive_official_scores = true
+
 # If CWSs write submissions to disk before storing them in the DB, and
 # where to save them. %s = DATA_DIR.
 submit_local_copy = true

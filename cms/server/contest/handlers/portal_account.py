@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""MagiCP accounts and enrollment for the multi-contest CWS."""
+
+import hmac
+import ipaddress
+import json
+import re
+import secrets
+from collections.abc import Iterable
+from functools import lru_cache
+from importlib.resources import files
+from io import BytesIO
+
+from PIL import Image, ImageOps
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import IntegrityError
+from tornado.web import HTTPError
+
+from cms import config
+from cms.db import Contest, Participation, Team, User
+from cms.db.user import user_avatars
+from cms.server.contest.authentication import (
+    authenticate_request, login_cookie, password_proof, registration_open,
+    set_login_cookie,
+)
+from cmscommon.crypto import hash_password, validate_password
+from .base import BaseHandler
+
+
+PORTAL_COOKIE = "magicp_account"
+AVATAR_PATH = "magicp/portal/avatar/"
+MAX_AVATAR_BYTES = 2 * 1024 * 1024
+
+
+class AccountError(HTTPError):
+    """Only these messages may be exposed to the client."""
+
+    def __init__(self, status: int, message: str):
+        super().__init__(status)
+        self.message = message
+
+
+def portal_user(handler: BaseHandler) -> User | None:
+    """Authenticate independently of per-contest cookies and impersonation."""
+    data = handler.get_secure_cookie(
+        PORTAL_COOKIE, max_age_days=config.contest_web_server.cookie_duration / 86400)
+    if not data:
+        return None
+    user_id, _, proof = data.partition(b".")
+    if not user_id.isdigit() or not proof:
+        return None
+    user = User.get_from_id(int(user_id), handler.sql_session)
+    if user is None or not hmac.compare_digest(
+            proof, password_proof(user, user.password).encode()):
+        return None
+    return user
+
+
+def avatar_urls(handler: BaseHandler, usernames: Iterable[str]) -> dict[str, str]:
+    """Return URLs relative to the portal root, fetching only opaque tokens."""
+    names = set(usernames)
+    if not names:
+        return {}
+    rows = (handler.sql_session.query(User.username, user_avatars.c.token)
+            .select_from(User).join(user_avatars, User.id == user_avatars.c.user_id)
+            .filter(User.username.in_(names)))
+    return {name: AVATAR_PATH + token for name, token in rows}
+
+
+def avatar_url(handler: BaseHandler, user: User) -> str | None:
+    return avatar_urls(handler, [user.username]).get(user.username)
+
+
+def is_portal_admin(user: User | None) -> bool:
+    return user is not None and user.username in config.contest_web_server.portal_admins
+
+
+def account_data(handler: BaseHandler, user: User | None) -> dict | None:
+    """Private fields for the account owner only."""
+    if user is None:
+        return None
+    return {
+        "id": user.id, "username": user.username,
+        "admin": is_portal_admin(user),
+        "firstName": user.first_name, "lastName": user.last_name,
+        "email": user.email or "", "avatar": avatar_url(handler, user),
+    }
+
+
+def _thumbnail(image: Image.Image) -> bytes:
+    """Store only a static, square PNG with no source metadata."""
+    thumb = ImageOps.fit(image.convert("RGBA"), (256, 256), method=Image.Resampling.LANCZOS)
+    thumb.info.clear()
+    output = BytesIO()
+    thumb.save(output, format="PNG")
+    return output.getvalue()
+
+
+@lru_cache(maxsize=12)
+def _preset_avatar(index: int) -> bytes:
+    sheet = files("cms.server.contest").joinpath("static", "magicp", "avatars.webp")
+    row, col = divmod(index, 4)
+    with sheet.open("rb") as source, Image.open(source) as image:
+        width, height = image.width // 4, image.height // 3
+        return _thumbnail(image.crop((col * width, row * height,
+                                      (col + 1) * width, (row + 1) * height)))
+
+
+def _uploaded_avatar(data: bytes) -> bytes:
+    if len(data) > MAX_AVATAR_BYTES:
+        raise AccountError(413, "L’immagine non può superare 2 MB.")
+    try:
+        with Image.open(BytesIO(data), formats=("JPEG", "PNG", "WEBP")) as image:
+            if image.width * image.height > 16_000_000 or max(image.size) > 8192:
+                raise AccountError(413, "Riduci la risoluzione dell’immagine.")
+            if getattr(image, "is_animated", False):
+                raise AccountError(400, "Scegli un’immagine non animata.")
+            return _thumbnail(ImageOps.exif_transpose(image))
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        raise AccountError(400, "Scegli un file PNG, JPEG o WebP valido.") from None
+
+
+def _password_matches(user: User | None, password: str) -> bool:
+    if user is None or not password:
+        return False
+    try:
+        return validate_password(user.password, password)
+    except ValueError:
+        # A malformed or disabled CMS credential cannot be used to log in.
+        return False
+
+
+def clear_contest_sessions(handler: BaseHandler, keep: User | None = None):
+    # A previous account may still be logged in to a contest on this
+    # browser. Keep ongoing contests open only for the same user.
+    names = [name.removesuffix("_login") for name in handler.request.cookies
+             if name.endswith("_login")]
+    if names:
+        for name, in handler.sql_session.query(Contest.name).filter(Contest.name.in_(names)):
+            key = name + "_login"
+            if keep is not None:
+                try:
+                    username, _, _, admin = json.loads(handler.get_secure_cookie(key) or b"null")
+                    if not admin and username == keep.username:
+                        continue
+                except (ValueError, TypeError):
+                    pass
+            handler.clear_cookie(key)
+
+
+class AccountHandler(BaseHandler):
+    """Form POSTs use Tornado's normal XSRF validation."""
+
+    def prepare(self):
+        super().prepare()
+        self.set_header("Cache-Control", "private, no-store")
+
+    def write_error(self, status_code, **kwargs):
+        exc = kwargs.get("exc_info")
+        if exc and isinstance(exc[1], AccountError):
+            message = exc[1].message
+        elif status_code == 403:
+            message = "Ricarica la pagina e riprova."
+        else:
+            message = "Impossibile completare la richiesta."
+        self.set_header("Cache-Control", "private, no-store")
+        self.write({"error": message})
+
+    def require_user(self) -> User:
+        user = portal_user(self)
+        if user is None:
+            raise AccountError(401, "Sessione scaduta. Accedi di nuovo.")
+        return user
+
+    def sign_in(self, user: User):
+        clear_contest_sessions(self, keep=user)
+        proof = password_proof(user, user.password)
+        set_login_cookie(self, PORTAL_COOKIE, f"{user.id}.{proof}".encode())
+        self.write({"user": account_data(self, user)})
+
+    def profile_fields(self) -> dict:
+        first = self.get_body_argument("firstName", "")
+        last = self.get_body_argument("lastName", "")
+        email = self.get_body_argument("email", "")
+        if not (1 <= len(first) <= 50 and 1 <= len(last) <= 50):
+            raise AccountError(400, "Inserisci nome e cognome, massimo 50 caratteri ciascuno.")
+        if email and (len(email) > 50 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)):
+            raise AccountError(400, "Inserisci un indirizzo email valido, massimo 50 caratteri.")
+        return {"first_name": first, "last_name": last, "email": email or None}
+
+    def new_password(self) -> str:
+        password = self.get_body_argument("password", "", strip=False)
+        if not 8 <= len(password) <= 50 or len(password.encode()) > 72:
+            raise AccountError(400, "Usa da 8 a 50 caratteri per la password, massimo 72 byte.")
+        if password.strip() != password:
+            raise AccountError(400, "La password non può iniziare o finire con uno spazio.")
+        return hash_password(password)
+
+    def selected_contest(self) -> Contest:
+        from .training_contest import TRAINING_CONTEST
+
+        name = self.get_body_argument("contest", "")
+        contest = self.sql_session.query(Contest).filter_by(name=name).one_or_none()
+        if contest is None or contest.main_group is None or name == TRAINING_CONTEST:
+            raise AccountError(404, "Gara non disponibile.")
+        return contest
+
+
+class AccountLoginHandler(AccountHandler):
+    def post(self):
+        username = self.get_body_argument("username", "")
+        password = self.get_body_argument("password", "", strip=False)
+        user = self.sql_session.query(User).filter_by(username=username).one_or_none()
+        if not _password_matches(user, password):
+            raise AccountError(401, "Nome utente o password non validi.")
+        self.sign_in(user)
+
+
+class AccountRegisterHandler(AccountHandler):
+    def post(self):
+        if not config.contest_web_server.portal_registration:
+            raise AccountError(403, "La creazione di nuovi account è disabilitata.")
+        username = self.get_body_argument("username", "")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", username):
+            raise AccountError(400, "Usa lettere, numeri, trattini o underscore per il nome utente.")
+        if username in config.contest_web_server.portal_admins:
+            raise AccountError(409, "Nome utente già in uso.")
+        fields = self.profile_fields()
+        user = User(username=username, password=self.new_password(), **fields)
+        self.sql_session.add(user)
+        try:
+            self.sql_session.commit()
+        except IntegrityError:
+            self.sql_session.rollback()
+            raise AccountError(409, "Nome utente già in uso.") from None
+        self.sign_in(user)
+
+
+class AccountLogoutHandler(AccountHandler):
+    def post(self):
+        self.clear_cookie(PORTAL_COOKIE)
+        clear_contest_sessions(self)
+        self.write({"user": None})
+
+
+class ProfileHandler(AccountHandler):
+    def post(self):
+        user = self.require_user()
+        for field, value in self.profile_fields().items():
+            setattr(user, field, value)
+        self.sql_session.commit()
+        self.write({"user": account_data(self, user)})
+
+
+class PasswordHandler(AccountHandler):
+    def post(self):
+        user = self.require_user()
+        current = self.get_body_argument("currentPassword", "", strip=False)
+        if not _password_matches(user, current):
+            raise AccountError(403, "La password attuale non è corretta.")
+        user.password = self.new_password()
+        self.sql_session.commit()
+        self.sign_in(user)
+
+
+class AvatarHandler(AccountHandler):
+    def post(self):
+        user = self.require_user()
+        preset = self.get_body_argument("preset", None)
+        if preset is not None and not re.fullmatch(r"[0-9]|1[01]", preset):
+            raise AccountError(400, "Seleziona un avatar della galleria.")
+        if self.get_body_argument("remove", "") == "1":
+            self.sql_session.execute(user_avatars.delete().where(
+                user_avatars.c.user_id == user.id))
+        else:
+            if preset is not None:
+                image = _preset_avatar(int(preset))
+            else:
+                uploads = self.request.files.get("avatar", [])
+                if len(uploads) != 1:
+                    raise AccountError(400, "Scegli un’immagine per il profilo.")
+                image = _uploaded_avatar(uploads[0].body)
+            fields = {"token": secrets.token_hex(16), "image": image}
+            statement = insert(user_avatars).values(user_id=user.id, **fields)
+            self.sql_session.execute(statement.on_conflict_do_update(
+                index_elements=[user_avatars.c.user_id], set_=fields))
+        self.sql_session.commit()
+        self.write({"user": account_data(self, user)})
+
+
+class AvatarImageHandler(AccountHandler):
+    def get(self, token: str):
+        data = (self.sql_session.query(user_avatars.c.image)
+                .filter(user_avatars.c.token == token).scalar())
+        if data is None:
+            raise HTTPError(404)
+        self.set_header("Content-Type", "image/png")
+        self.set_header("X-Content-Type-Options", "nosniff")
+        self.set_header("Cache-Control", "private, max-age=300")
+        self.finish(data)
+
+
+class EnrollmentHandler(AccountHandler):
+    def enroll(self, contest: Contest, user: User):
+        team = None
+        if self.sql_session.query(Team.id).first() is not None:
+            code = self.get_body_argument("team", "")
+            team = self.sql_session.query(Team).filter_by(code=code).one_or_none()
+            if team is None:
+                raise AccountError(400, "Scegli una squadra valida.")
+        self.sql_session.add(Participation(
+            user=user, contest=contest, group=contest.main_group, team=team))
+        try:
+            self.sql_session.commit()
+        except IntegrityError:
+            self.sql_session.rollback()
+            raise AccountError(409, "Utente già iscritto a questa gara.") from None
+        self.write({"joined": True})
+
+
+class JoinHandler(EnrollmentHandler):
+    def post(self):
+        user = self.require_user()
+        contest = self.selected_contest()
+        if not registration_open(contest, self.timestamp):
+            raise AccountError(403, "Le iscrizioni alla gara sono chiuse.")
+        self.enroll(contest, user)
+
+
+class EnrollHandler(EnrollmentHandler):
+    """Assign an existing CMS user, even when self-registration is closed."""
+
+    def post(self):
+        if not is_portal_admin(self.require_user()):
+            raise AccountError(403, "Solo i responsabili possono iscrivere altri utenti.")
+        contest = self.selected_contest()
+        if self.timestamp > contest.main_group.stop:
+            raise AccountError(403, "Il gruppo principale della gara ha terminato la prova.")
+        username = self.get_body_argument("username", "")
+        if not username:
+            raise AccountError(400, "Inserisci il nome utente.")
+        user = self.sql_session.query(User).filter_by(username=username).one_or_none()
+        if user is None:
+            raise AccountError(404, "Nome utente non trovato.")
+        self.enroll(contest, user)
+
+
+class EnterHandler(AccountHandler):
+    def enter_contest(self, user: User, contest: Contest) -> bool:
+        name = contest.name + "_login"
+        # Treat the portal session only as proof of the global password.
+        # The same CWS checks still enforce IP policy, hidden participants,
+        # authentication methods and contest-specific credentials.
+        try:
+            address = ipaddress.ip_address(self.request.remote_ip)
+        except ValueError:
+            raise AccountError(403, "Indirizzo IP non valido.") from None
+        participation, cookie, _ = authenticate_request(
+            self.sql_session, contest, self.timestamp,
+            login_cookie(user, user.password, self.timestamp), None, address)
+        entered = participation is not None and participation.user_id == user.id
+        if entered and cookie is not None and participation.password is not None:
+            entered = False
+        if entered and cookie is not None:
+            set_login_cookie(self, name, cookie)
+        else:
+            self.clear_cookie(name)
+        return entered
+
+    def post(self):
+        user = self.require_user()
+        self.write({"entered": self.enter_contest(user, self.selected_contest())})
+
+
+PORTAL_ACCOUNT_HANDLERS = [
+    (r"/magicp/portal/login", AccountLoginHandler),
+    (r"/magicp/portal/register", AccountRegisterHandler),
+    (r"/magicp/portal/logout", AccountLogoutHandler),
+    (r"/magicp/portal/profile", ProfileHandler),
+    (r"/magicp/portal/password", PasswordHandler),
+    (r"/magicp/portal/avatar", AvatarHandler),
+    (r"/" + AVATAR_PATH + r"([a-f0-9]{32})", AvatarImageHandler),
+    (r"/magicp/portal/join", JoinHandler),
+    (r"/magicp/portal/enroll", EnrollHandler),
+    (r"/magicp/portal/enter", EnterHandler),
+]

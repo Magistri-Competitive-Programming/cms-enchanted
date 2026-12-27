@@ -141,4 +141,22 @@ ALTER TABLE submissions ADD CONSTRAINT submissions_override_time_limit_check CHE
 ALTER TABLE submissions ADD CONSTRAINT submissions_override_mem_limit_check CHECK (override_mem_limit > 0);
 ALTER TABLE submissions ADD CONSTRAINT submissions_override_mem_limit_check1 CHECK (MOD(override_mem_limit, 1048576) = 0);
 
+-- MagiCP account images, kept outside portable contest exports.
+CREATE TABLE user_avatars (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    token varchar(32) NOT NULL UNIQUE,
+    image bytea NOT NULL
+);
+
+-- MagiCP practice copies survive removal of their original contest tasks.
+CREATE TABLE training_problems (
+    task_id integer PRIMARY KEY REFERENCES tasks(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    source_task_id integer UNIQUE REFERENCES tasks(id) ON UPDATE CASCADE ON DELETE SET NULL
+);
+CREATE TABLE training_tags (
+    task_id integer REFERENCES training_problems(task_id) ON UPDATE CASCADE ON DELETE CASCADE,
+    tag varchar(32) NOT NULL,
+    PRIMARY KEY (task_id, tag)
+);
+
 COMMIT;

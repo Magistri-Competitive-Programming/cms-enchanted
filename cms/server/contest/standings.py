@@ -44,13 +44,17 @@ class Standings:
     positions: dict[str, int]
 
 
+def _entrants(contest: Contest):
+    return (contest.sa_session.query(Participation.id, User.username)
+            .join(Participation.user)
+            .filter(Participation.contest_id == contest.id, ~Participation.hidden)
+            .all())
+
+
 def compute_standings(contest: Contest, public: bool) -> Standings:
     session = contest.sa_session
     tasks = contest.tasks
-    entrants = (session.query(Participation.id, User.username)
-                .join(Participation.user)
-                .filter(Participation.contest_id == contest.id, ~Participation.hidden)
-                .all())
+    entrants = _entrants(contest)
 
     score = SubmissionResult.public_score if public else SubmissionResult.score
     details = SubmissionResult.public_score_details if public else SubmissionResult.score_details
@@ -95,9 +99,22 @@ def compute_standings(contest: Contest, public: bool) -> Standings:
 class StandingsCache:
     """Keep plain values between requests, never a database session or ORM row."""
 
+    # Match the portal's live poll interval across all concurrent viewers.
+    REFRESH_SECONDS = 5
+
     def __init__(self):
         self.refresh_lock = Semaphore()
         self.entries: dict[tuple[int, bool], tuple[float, Standings]] = {}
+
+    def get_for_archive(self, contest: Contest, public: bool) -> Standings:
+        """Do not publish cached names after a visibility or roster change."""
+        key = (contest.id, public)
+        cached = self.entries.get(key)
+        if cached is not None and cached[0] > monotonic():
+            visible = {username for _, username in _entrants(contest)}
+            if visible != cached[1].positions.keys():
+                self.entries.pop(key, None)
+        return self.get(contest, public)
 
     def get(self, contest: Contest, public: bool) -> Standings:
         now = monotonic()
@@ -114,5 +131,5 @@ class StandingsCache:
                 return cached[1]
             self.entries = {k: v for k, v in self.entries.items() if v[0] > now}
             standings = compute_standings(contest, public)
-            self.entries[key] = (monotonic() + 20, standings)
+            self.entries[key] = (monotonic() + self.REFRESH_SECONDS, standings)
             return standings

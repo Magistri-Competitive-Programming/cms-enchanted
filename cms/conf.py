@@ -132,6 +132,11 @@ class CWSConfig:
 
     contest_admin_token: str | None = None
     ranking_mode: str = "public"
+    # Existing deployments opt in before exposing accounts or results.
+    portal_registration: bool = False
+    public_archive: bool = False
+    archive_official_scores: bool = False
+    portal_admins: tuple[str, ...] = ()
 
     def __post_init__(self):
         if self.ranking_mode not in ("public", "official", "disabled"):

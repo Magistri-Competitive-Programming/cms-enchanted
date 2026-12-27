@@ -1,0 +1,58 @@
+# Development demo only. Never connect these services to a production database.
+services:
+  testdb:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: previewfortesting
+      POSTGRES_HOST_AUTH_METHOD: trust
+    networks: [private]
+    volumes:
+      - demo-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "previewfortesting"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  web:
+    restart: unless-stopped
+    build:
+      context: ../..
+      dockerfile_inline: |
+        FROM ${MAGICP_CMS_IMAGE:-cms-local:f9aa7d45}
+        RUN mkdir /tmp/magicp
+        WORKDIR /tmp/magicp
+        RUN python -m pip install --no-cache-dir --only-binary=:all: Pillow==13.0.0 reportlab==4.5.1
+        COPY --chown=cmsuser:cmsuser pyproject.toml setup.py setup.cfg README.md LICENSE.txt babel_mapping.cfg ./
+        COPY --chown=cmsuser:cmsuser cms cms/
+        COPY --chown=cmsuser:cmsuser cmscommon cmscommon/
+        COPY --chown=cmsuser:cmsuser cmscontrib cmscontrib/
+        COPY --chown=cmsuser:cmsuser cmsranking cmsranking/
+        COPY --chown=cmsuser:cmsuser scripts scripts/
+        RUN python -m pip install --quiet --no-cache-dir --no-deps .
+    working_dir: /tmp
+    command: ["python", "/workspace/docker/magicp/entrypoint.py"]
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+      MAGICP_DEMO: "1"
+      PYTHONPATH: /tmp/preview:/workspace
+      CMS_CONFIG: /tmp/preview.toml
+    depends_on:
+      testdb:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${MAGICP_PORT:-8898}:8888"
+    networks: [private, default]
+    volumes:
+      - ../../:/workspace:ro
+    healthcheck:
+      test: ["CMD", "curl", "--silent", "--fail", "http://127.0.0.1:8888/magicp/portal/catalog"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+networks:
+  private:
+    internal: true
+volumes:
+  demo-data:

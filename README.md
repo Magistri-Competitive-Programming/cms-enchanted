@@ -1,6 +1,11 @@
 Contest Management System
 =========================
 
+**MagiCP · Magistri Competitive Programming**
+
+[Guida al portale MagiCP](docs/MagiCP.md) · Demo Docker, installazione Linux,
+migrazione delle gare, classifiche in diretta e pubblicazione nel training.
+
 Homepage: <http://cms-dev.github.io/>
 
 [![Build Status](https://github.com/cms-dev/cms/actions/workflows/main.yml/badge.svg)](https://github.com/cms-dev/cms/actions)

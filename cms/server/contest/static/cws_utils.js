@@ -26,7 +26,7 @@
 var CMS = CMS || {};
 
 CMS.CWSUtils = function(url_root, contest_root, contest_name, timestamp, timezoned_timestamp,
-                        current_phase_begin, current_phase_end, phase) {
+                        current_phase_begin, current_phase_end, phase, notifications_enabled = true) {
     this.url = CMS.CWSUtils.create_url_builder(url_root);
     this.contest_url = CMS.CWSUtils.create_url_builder(contest_root);
     this.contest_name = contest_name;
@@ -45,7 +45,7 @@ CMS.CWSUtils = function(url_root, contest_root, contest_name, timestamp, timezon
     this.unread_count = this.unread_count !== null ? parseInt(this.unread_count) : 0;
 
     // Ask permission for desktop notifications
-    if ("Notification" in window) {
+    if (notifications_enabled && "Notification" in window) {
         Notification.requestPermission();
     }
 };

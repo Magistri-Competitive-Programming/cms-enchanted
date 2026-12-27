@@ -5,7 +5,7 @@ body.admin {
 .admin-bar {
     position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 1rem;
     min-height: 4.25rem; box-sizing: border-box; padding: .65rem clamp(1rem, 2.5vw, 2.5rem);
-    background: var(--bar); border-bottom: 2px solid #398e7b;
+    background: var(--bar); border-bottom: 2px solid var(--action);
 }
 body.admin .admin-bar .workspace-brand { color: var(--bar-ink); margin-right: auto; }
 .admin-context { border-left: 1px solid #50656e; padding-left: .8rem; color: #c5d9dc; font: .85rem var(--mono); }

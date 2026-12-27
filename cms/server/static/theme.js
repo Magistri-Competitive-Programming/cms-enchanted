@@ -6,7 +6,7 @@
     try { preference = localStorage.getItem("cms-theme"); } catch (error) {}
 
     function applyTheme() {
-        var theme = preference || (systemTheme.matches ? "dark" : "light");
+        var theme = preference || root.dataset.defaultTheme || (systemTheme.matches ? "dark" : "light");
         root.dataset.theme = theme;
         document.querySelectorAll("[data-theme-toggle]").forEach(function (button) {
             button.setAttribute("aria-pressed", String(theme === "dark"));

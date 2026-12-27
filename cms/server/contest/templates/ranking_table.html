@@ -15,7 +15,11 @@
         {% for row in (standings.rows[:5] if ranking_view == "preview" else standings.rows) %}
         <tr{% if row.username == user.username %} class="current-entrant"{% endif %}>
             <td class="place">#{{ row.rank }}</td>
-            <th scope="row">{{ row.username }}{% if row.username == user.username %} <small>({% trans %}you{% endtrans %})</small>{% endif %}</th>
+            <th scope="row">
+                {{ row.username }}
+                {% if row.username in portal_admins %}<span class="admin-label">ADMIN</span>{% endif %}
+                {% if row.username == user.username %}<small>({% trans %}you{% endtrans %})</small>{% endif %}
+            </th>
             {% if ranking_view == "full" %}
             {% for score in row.scores %}<td class="points">{{ score|format_decimal }}</td>{% endfor %}
             {% endif %}

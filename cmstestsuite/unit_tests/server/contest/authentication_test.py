@@ -309,15 +309,16 @@ class TestAuthenticateRequest(DatabaseMixin, unittest.TestCase):
             timestamp=self.timestamp + timedelta(seconds=14),
             cookie=new_cookie)
 
-    def test_cookie_contains_password(self):
+    def test_cookie_bound_to_password(self):
         self.contest.ip_autologin = False
+        self.assertNotIn(self.user.password.encode(), self.cookie)
 
         # Cookies are of no use if one cannot login by password.
         self.contest.allow_password_authentication = False
         self.assertFailure()
         self.contest.allow_password_authentication = True
 
-        # Cookies contain the password, which is validated every time.
+        # A change in the password invalidates the signed proof.
         self.user.password = build_password("newpass")
         self.assertFailure()
 
