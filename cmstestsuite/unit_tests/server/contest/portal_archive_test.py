@@ -49,7 +49,7 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
         handler.set_status.assert_not_called()
         return handler.write.call_args.args[0]
 
-    def test_competitions_uses_published_totals_and_independent_tiers(self):
+    def test_competitions_sums_published_scores_without_exposing_columns(self):
         self.contest.description = "Dicembre"
         self.contest.score_precision = 1
         previous = self.add_contest(description="Novembre", score_precision=2, groups=[
@@ -81,19 +81,20 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
         self.assertEqual(board["precision"], 2)
         self.assertEqual(board["count"], 6)
         self.assertFalse(board["live"])
-        self.assertEqual(board["tasks"], ["Dicembre", "Novembre"])
-        self.assertEqual(board["best"], [1500., 800.])
+        self.assertEqual(board["tasks"], [])
+        self.assertEqual(board["best"], [])
         rows = board["rows"]
+        self.assertTrue(all(row["scores"] == [] for row in rows))
         self.assertEqual([r["username"] for r in rows],
                          ["ada", "bea", "franco", "carlo", "dario", "eva"])
         self.assertEqual([r["rank"] for r in rows], [1, 1, 3, 4, 4, 6])
         self.assertEqual([r["tier"] for r in rows],
                          ["Esperto", "Esperto", "Apprendista", "Novizio", "Novizio", "Novizio"])
         self.assertEqual([r["events"] for r in rows], [2, 1, 1, 2, 1, 1])
-        self.assertEqual(rows[0]["scores"], [700., 800.])
+        self.assertEqual(rows[0]["total"], 1500.)
         self.assertTrue(rows[0]["admin"])
         self.assertEqual(rows[0]["avatar"], "magicp/portal/avatar/" + "d" * 32)
-        self.assertEqual(rows[1]["scores"], [1500., 0.])
+        self.assertEqual(rows[1]["total"], 1500.)
         self.assertEqual(rows[3]["total"], 0.30)
         preview = self.competitions(now, "preview", "2")
         self.assertEqual(preview["best"], board["best"])
@@ -118,18 +119,19 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
         self.assertFalse(self.cache.entries)
         now = deadline + timedelta(seconds=1)
         board = self.competitions(now)
-        self.assertEqual(board["tasks"], [self.contest.description])
+        self.assertEqual(board["tasks"], [])
+        self.assertEqual(board["rows"][0]["events"], 1)
         self.assertEqual(board["count"], 1)
         self.assertEqual(board["rows"][0]["total"], 0.)
         p.extra_time = timedelta(minutes=11)
-        self.assertEqual(self.competitions(now)["tasks"], [])
+        self.assertEqual(self.competitions(now)["rows"], [])
         p.extra_time = timedelta()
         self.settings.public_archive = False
         self.assertEqual(self.competitions(now)["rows"], [])
         self.settings.public_archive = True
         self.settings.ranking_mode = "disabled"
         self.assertEqual(self.competitions(now)["rankingMode"], "disabled")
-        self.assertEqual(self.competitions(now)["tasks"], [])
+        self.assertEqual(self.competitions(now)["rows"], [])
 
     def test_anonymous_catalog_and_boundaries(self):
         self.add_team(name="Magistri", code="MAG")

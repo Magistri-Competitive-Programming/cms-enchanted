@@ -15,10 +15,23 @@ from cms.db import Contest, Group, Participation, Session, Task, Team, User
 from cms.db.user import training_problems
 from cms.server.contest.authentication import registration_open
 from cms.server.contest.phase_management import compute_actual_phase
-from cms.server.contest.standings import Standing
+from cms.server.contest.standings import Standing, StandingsCache
 from .base import BaseHandler
 from .portal_account import account_data, avatar_urls, is_portal_admin, portal_user
 from .training_contest import TRAINING_CONTEST
+
+
+EXPERT = 1500
+TIERS = (
+    ("Novizio", 0), ("Apprendista", 400), ("Esperto", EXPERT),
+    ("Maestro", 3500), ("Arcimago", 7000), ("Leggenda", 12000),
+)
+
+
+def account_tier(contest_points: float) -> str:
+    """A single account tier follows the sum of published contest results."""
+    return next((name for name, threshold in reversed(TIERS)
+                 if contest_points >= threshold), TIERS[0][0])
 
 
 def contest_totals(session: Session, contest_id: int | None = None):
@@ -216,8 +229,6 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
                  precision: int, columns: list[str], rows: list[Standing],
                  problems: list[dict], events: dict[str, int] | None = None):
     """Keep the same response and five-person preview for both scoreboards."""
-    from .training import TIERS
-
     count = len(rows)
     best = [max(values) for values in zip(*(row.scores for row in rows))]
     page = 1
@@ -243,8 +254,7 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
         }
         if events is not None:
             entry["events"] = events[row.username]
-            entry["tier"] = next((name for name, threshold in reversed(TIERS)
-                                  if row.total >= threshold), TIERS[0][0])
+            entry["tier"] = account_tier(row.total)
         entries.append(entry)
     handler.write({
         "id": board_id,
@@ -281,62 +291,62 @@ class PortalStandingsHandler(BaseHandler):
                      columns, standings.rows, problems)
 
 
+def competition_totals(session: Session, now: datetime, cache: StandingsCache
+                       ) -> tuple[dict[str, float], dict[str, int], int]:
+    """Share one definition of contest points across rankings and privileges."""
+    mode = archive_mode()
+    if mode == "disabled":
+        return {}, {}, 0
+
+    totals = contest_totals(session)
+    contests = (session.query(Contest)
+                .join(Contest.main_group)
+                .join(totals, totals.c.contest_id == Contest.id)
+                .filter(Contest.name != TRAINING_CONTEST, totals.c.deadline < now)
+                .options(selectinload(Contest.tasks).load_only(
+                    Task.name, Task.score_mode, Task.score_precision)).all())
+    if not contests:
+        return {}, {}, 0
+
+    # Check all rosters in one query so hidden participants immediately
+    # lose their contribution even if the corresponding board is cached.
+    visible = defaultdict(set)
+    participants = (session.query(Participation.contest_id, User.username)
+                    .join(Participation.user)
+                    .filter(Participation.contest_id.in_([c.id for c in contests]),
+                            ~Participation.hidden))
+    for contest_id, username in participants:
+        visible[contest_id].add(username)
+
+    # Sum each rounded CMS score exactly. Keeping only the running totals
+    # avoids building a dense user-by-contest matrix for sparse attendance.
+    scores = defaultdict(Decimal)
+    events = defaultdict(int)
+    for contest in contests:
+        board = cache.get(contest, public=mode == "public")
+        if board.positions.keys() != visible[contest.id]:
+            board = cache.get_for_archive(contest, public=mode == "public")
+        for row in board.rows:
+            scores[row.username] += Decimal(str(row.total))
+            events[row.username] += 1
+
+    precision = max(contest.score_precision for contest in contests)
+    return {name: float(score) for name, score in scores.items()}, events, precision
+
+
 class PortalCompetitionsHandler(BaseHandler):
-    """Sum published contest scores independently of practice points."""
+    """Only cumulative results. The separate contest archive retains task details."""
 
     def get(self):
         self.set_header("Cache-Control", "no-store")
-        mode = archive_mode()
-        if mode == "disabled":
-            _write_board(self, "competitions", mode, False, 0, [], [], [])
-            return
-
-        session = self.sql_session
-        totals = contest_totals(session)
-        contests = (session.query(Contest)
-                    .join(Contest.main_group)
-                    .join(totals, totals.c.contest_id == Contest.id)
-                    .filter(Contest.name != TRAINING_CONTEST, totals.c.deadline < self.timestamp)
-                    .options(selectinload(Contest.tasks).load_only(
-                        Task.name, Task.score_mode, Task.score_precision))
-                    .order_by(Group.start.desc(), Contest.id.desc()).all())
-
-        # A single check for all cached rosters prevents republishing a
-        # hidden participant while avoiding one query per warm cache hit.
-        visible = defaultdict(set)
-        if contests:
-            participants = (session.query(Participation.contest_id, User.username)
-                            .join(Participation.user)
-                            .filter(Participation.contest_id.in_([c.id for c in contests]),
-                                    ~Participation.hidden))
-            for contest_id, username in participants:
-                visible[contest_id].add(username)
-
-        cache = self.service.standings_cache
-        scores = defaultdict(dict)
-        for index, contest in enumerate(contests):
-            board = cache.get(contest, public=mode == "public")
-            if board.positions.keys() != visible[contest.id]:
-                board = cache.get_for_archive(contest, public=mode == "public")
-            for row in board.rows:
-                scores[row.username][index] = row.total
-
-        rows = []
-        events = {}
-        for username, results in scores.items():
-            # CMS already rounded each contest. Add its displayed values
-            # exactly, so 0.1 + 0.2 and 0.3 share the same position.
-            total = sum(Decimal(str(value)) for value in results.values())
-            values = [results.get(i, 0.) for i in range(len(contests))]
-            rows.append(Standing(username, values, float(total)))
-            events[username] = len(results)
+        scores, events, precision = competition_totals(
+            self.sql_session, self.timestamp, self.service.standings_cache)
+        rows = [Standing(name, [], score) for name, score in scores.items()]
         rows.sort(key=lambda row: (-row.total, row.username))
         for i, row in enumerate(rows):
             row.rank = rows[i - 1].rank if i and rows[i - 1].total == row.total else i + 1
 
-        titles = [contest.description or contest.name for contest in contests]
-        precision = max((contest.score_precision for contest in contests), default=0)
-        _write_board(self, "competitions", mode, False, precision, titles, rows, [], events)
+        _write_board(self, "competitions", archive_mode(), False, precision, [], rows, [], events)
 
 
 PORTAL_ARCHIVE_HANDLERS = [

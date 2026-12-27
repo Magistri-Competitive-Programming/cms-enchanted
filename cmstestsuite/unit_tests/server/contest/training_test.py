@@ -17,6 +17,7 @@ from cms.locale import DEFAULT_TRANSLATION
 from cms.server.contest.handlers.portal_account import PORTAL_ACCOUNT_HANDLERS
 from cms.server.contest.handlers.training import TRAINING_HANDLERS, difficulty, training_data
 from cms.server.contest.handlers.training_contest import TRAINING_CONTEST
+from cms.server.contest.standings import StandingsCache
 from cmscommon.crypto import build_password
 from cmstestsuite.unit_tests.databasemixin import DatabaseMixin
 from cmstestsuite.unit_tests.server.contest.portal_account_test import TokenHandler
@@ -26,7 +27,9 @@ from tornado.wsgi import WSGIApplication
 class TestTraining(DatabaseMixin, unittest.TestCase):
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.object(config.contest_web_server, "portal_admins", ("staff",)))
+        self.enterContext(patch.multiple(
+            config.contest_web_server, portal_admins=("staff",), public_archive=True,
+            archive_official_scores=True, ranking_mode="public"))
         self.contest = self.add_contest(name=TRAINING_CONTEST)
         self.now = datetime(2026, 12, 24)
 
@@ -56,6 +59,14 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
             submission, dataset or task.active_dataset, score=float(score),
             public_score=0.0, score_details=[], public_score_details=[],
             ranking_score_details=[])
+
+    def contest_result(self, user, score):
+        closed = self.add_contest(groups=[
+            self.get_group(start=datetime(2024, 1, 1), stop=datetime(2024, 1, 2))])
+        task = self.add_task(contest=closed)
+        task.active_dataset = self.add_dataset(task=task)
+        self.submit(self.add_participation(user=user, contest=closed), task, score)
+        return task
 
     def test_scoring_rules(self):
         task = self.problem()
@@ -113,8 +124,31 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
             event.remove(engine, "before_cursor_execute", capture)
         self.assertLessEqual(len(queries), 5)
         self.assertIsNone(data["me"])
-        self.assertEqual(data["ranking"][0]["tier"], "Maestro")
+        self.assertEqual(data["ranking"][0]["points"], 5000)
+        self.assertEqual(data["ranking"][0]["contestPoints"], 0)
+        self.assertEqual(data["ranking"][0]["tier"], "Novizio")
         self.assertEqual(data["ranking"][0]["badges"], ["Primo AC", "Cinquina"])
+
+    def test_rank_uses_only_published_contest_points(self):
+        ada = self.participant("ada")
+        self.submit(ada, self.problem(), 50)
+        self.contest_result(ada.user, 700)
+        second = self.contest_result(ada.user, 800)
+        self.session.flush()
+        cache = StandingsCache()
+        data = training_data(self.session, ada.user, self.now, cache)
+        row, = data["ranking"]
+        self.assertEqual(row, data["me"])
+        self.assertEqual(row["points"], 500)
+        self.assertEqual(row["contestPoints"], 1500)
+        self.assertEqual(row["tier"], "Esperto")
+        self.assertTrue(data["canTag"])
+        second.contest.main_group.stop = datetime(2027, 1, 1)
+        self.session.flush()
+        updated = training_data(self.session, ada.user, self.now, cache)
+        self.assertEqual(updated["me"]["contestPoints"], 700)
+        self.assertEqual(updated["me"]["tier"], "Apprendista")
+        self.assertFalse(updated["canTag"])
 
     def test_copies_and_deletions(self):
         event = self.add_contest(description="Finale")
@@ -140,7 +174,8 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
             [("/", TokenHandler), *PORTAL_ACCOUNT_HANDLERS, *TRAINING_HANDLERS],
             xsrf_cookies=True, cookie_secret=b"training-test-key")
         app.service = SimpleNamespace(
-            contest_id=None, translations={"en": DEFAULT_TRANSLATION}, static_file_hasher=Mock())
+            contest_id=None, translations={"en": DEFAULT_TRANSLATION},
+            static_file_hasher=Mock(), standings_cache=StandingsCache())
         client = Client(app)
         token = client.get("/").data.decode()
         prefix = "/magicp/portal/"
@@ -151,15 +186,13 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
             return response.json
 
         expert = self.participant("ada")
-        self.participant("bea")
+        trainee = self.participant("bea")
         self.participant("staff")
         for _ in range(3):
             task = self.problem()
-            self.submit(expert, task, 50)
-        closed = self.add_contest(description="Finale")
-        closed.main_group.stop = datetime(2025, 1, 1)
-        source = self.add_task(contest=closed)
-        source.active_dataset = self.add_dataset(task=source)
+            self.submit(trainee, task, 50)
+        source = self.contest_result(expert.user, 700)
+        other = self.contest_result(expert.user, 800)
         future = self.add_task(contest=self.add_contest(), title="Secret")
         future.active_dataset = self.add_dataset(task=future)
         self.session.commit()
@@ -167,12 +200,19 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.assertEqual(client.get(prefix + "training").json["sources"], [])
         post("tags", 401, **fields)
         post("login", username="bea", password="Test-123")
-        post("tags", 403, **fields, points="99999", admin="true")
+        data = client.get(prefix + "training").json
+        self.assertFalse(data["canTag"])
+        self.assertEqual(data["me"]["tier"], "Novizio")
+        self.assertEqual(data["me"]["contestPoints"], 0)
+        self.assertEqual(data["me"]["points"], 1500)
+        post("tags", 403, **fields, points="99999", contestPoints="99999", admin="true")
         post("login", username="ada", password="Test-123")
         data = client.get(prefix + "training").json
         self.assertTrue(data["canTag"])
         self.assertEqual(data["me"]["tier"], "Esperto")
-        self.assertEqual(data["me"]["points"], 1500)
+        self.assertEqual(data["me"]["contestPoints"], 1500)
+        self.assertEqual(data["me"]["points"], 0)
+        self.assertIsNone(data["me"]["rank"])
         self.assertEqual(data["sources"], [])
         for _ in range(2):
             self.assertEqual(post("tags", **fields)["tags"], ["ricerca binaria"])
@@ -184,6 +224,6 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.assertTrue(data["admin"])
         self.assertTrue(data["canTag"])
         self.assertIsNone(data["me"]["rank"])
-        self.assertEqual([item["id"] for item in data["sources"]], [source.id])
+        self.assertEqual({item["id"] for item in data["sources"]}, {source.id, other.id})
         fields["action"] = "remove"
         self.assertEqual(post("tags", **fields)["tags"], [])

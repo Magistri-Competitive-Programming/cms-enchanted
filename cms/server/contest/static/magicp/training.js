@@ -30,22 +30,22 @@ function createTraining(options) {
         return `<span class="award" title="${esc(name)} · ${hint}" aria-label="${esc(name)}">${icon(glyph, 16)}${compact ? "" : esc(name)}</span>`;
     }
 
-    function progress(data, row) {
-        const next = data.tiers.find(t => t.points > row.points);
+    function progress(data, row, personal = false) {
+        const racePoints = row.contestPoints;
+        const next = data.tiers.find(t => t.points > racePoints);
         return `<div class="summary-points">${tier(row.tier)}
-            <strong>${number(row.points)} pt</strong></div>
-            ${row.training !== undefined ? `<div class="split-score"><span>Training · ${number(row.training)} pt</span><span>Gare · ${number(row.competitions)} pt</span></div>` : ""}
+            <strong>${number(racePoints)} pt gara</strong></div>
             <div class="breakdown">
-                <div><strong>${row.rank ? `#${row.rank} in classifica` : "Ancora fuori classifica"}</strong>
+                <div>${next ? `<span>Mancano ${number(next.points - racePoints)} punti gara per ${esc(next.name)}</span>
+                    <progress aria-label="Verso ${esc(next.name)}" max="${next.points}" value="${racePoints}"></progress>` : "Rank massimo raggiunto"}</div>
+                ${personal ? "" : `<div><strong>#${row.rank} · ${row.training !== undefined ? "Generale" : "Training"}</strong><b>${number(row.points)} pt</b></div>`}
+                <div><strong>Training · ${number(row.training ?? row.points)} pt</strong>
                     <span>${row.solved} risolti su ${row.attempted} tentati</span></div>
-                <div>${next ? `<span>Mancano ${number(next.points - row.points)} pt per ${esc(next.name)}</span>
-                    <progress aria-label="Verso ${esc(next.name)}" max="${next.points}" value="${row.points}"></progress>` : "Rank massimo raggiunto"}</div>
             </div>
             <div class="chips">${row.badges.map(b => medal(b)).join("") || "<p>Risolvi un problema per il primo badge.</p>"}</div>`;
     }
 
-    // Only public results from the two independent scoreboards contribute.
-    // Keep privileges server-side and based on the training score alone.
+    // Overall points determine placement. Only the server assigns the account tier.
     function combined(data, races) {
         const people = new Map(data.ranking.map(p => [p.username, {
             ...p, training: p.points, competitions: 0, events: 0
@@ -57,15 +57,13 @@ function createTraining(options) {
             };
             row.events = race.events;
             row.competitions = race.total;
+            row.contestPoints = race.total;
+            row.tier = race.tier;
             people.set(row.username, row);
         }
         const entries = Array.from(people.values());
         for (const row of entries) {
             row.points = Number((row.training + row.competitions).toFixed(Math.min(races.precision, 20)));
-            row.tier = data.tiers[0].name;
-            for (const tier of data.tiers) {
-                if (tier.points <= row.points) row.tier = tier.name;
-            }
         }
         entries.sort((a, b) => b.points - a.points || a.username.localeCompare(b.username, "it"));
         entries.forEach((row, i) => {
@@ -86,10 +84,10 @@ function createTraining(options) {
                     ["training", "Training", data.me, data.me.points],
                     ["competitions", "Gare", race, race?.total]
                 ].map(([id, name, row, points]) => `<a href="#/classifiche/${id}">
-                    <strong>${name} ${row?.rank ? `· #${row.rank}` : ""}</strong>${tier(row?.tier || data.tiers[0].name)}
+                    <strong>${name} ${row?.rank ? `· #${row.rank}` : ""}</strong>
                     <b>${number(points || 0)} pt</b></a>`).join("")}</div>
-                <h3>Progressi nel training</h3>
-                ${progress(data, data.me)}<div class="actions-row">${ranking}${back}</div></section>`;
+                <h3>Rank dell’account</h3>
+                ${progress(data, data.me, true)}<div class="actions-row">${ranking}${back}</div></section>`;
         } catch (error) {
             target.innerHTML = failure(error);
         }
@@ -139,16 +137,16 @@ function createTraining(options) {
                 ${t.name === data.me?.tier ? "<small>Il tuo rank</small>" : ""}
             </div>`).join("")}</div>
             <div class="panel practice">
-                <h2>Come guadagnare punti</h2>
+                <h2>Un solo rank per account</h2>
+                <p>Il rank dipende dalla somma dei punti che hai ottenuto in tutte le gare concluse e pubblicate.
+                Lo ritrovi nel profilo e nelle classifiche. Con 1.500 punti gara diventi Esperto e puoi gestire i tag.</p>
+                <h3>Punti training</h3>
                 <p>Vale il tuo invio migliore per ogni problema di training. Ogni livello di difficoltà vale 100 punti.
                 Se ottieni 75 su 100 a livello 4, guadagni 300 punti su 400. I punti si arrotondano per difetto.</p>
                 <h3>Come cambia la difficoltà</h3>
                 <p>Il livello parte da 6 e varia da 1 a 10. Più persone completano il problema tra quelle che lo tentano, più il livello scende.
                 Conta una volta ogni partecipante con almeno un invio valutato. Per stabilizzare i primi risultati aggiungiamo due successi e due tentativi falliti al calcolo.</p>
-                <h3>Tre classifiche, sei rank</h3>
-                <p>Nel training i punti si aggiornano con la difficoltà. Nelle gare si sommano i punteggi delle edizioni concluse e pubblicate.
-                La classifica generale somma i due totali. Le stesse soglie determinano il rank in ciascuna classifica.</p>
-                <p>Il rank evidenziato qui è quello del training. Da Esperto nel training puoi aggiungere e rimuovere i tag.
+                <p>I punti del training si aggiornano con la difficoltà e concorrono alla classifica generale insieme ai punti gara.
                 I badge premiano i problemi risolti in allenamento.</p>
                 <h2>Badge</h2>
                 ${Object.entries(milestones).map(([name, [, hint]]) =>
@@ -180,7 +178,7 @@ function createTraining(options) {
         const me = data.me;
         const tags = [...new Set(data.problems.flatMap(p => p.tags))].sort();
         target.innerHTML = `<div class="actions-row">
-                ${me ? `<a class="my-tier" href="#/profilo">${tier(me.tier)} · ${number(me.points)} pt</a>` : ""}
+                ${me ? `<a class="my-tier" href="#/profilo">${tier(me.tier)} · ${number(me.points)} pt training</a>` : ""}
                 ${ranking}${ranks}
                 ${data.admin ? `<a class="btn" href="#/pubblica">${icon("archive")} Pubblica problemi</a>` : ""}
             </div>
@@ -336,5 +334,5 @@ function createTraining(options) {
         }
     }
 
-    return {profile, render, board, columns, cells, player};
+    return {profile, render, board, columns, cells, player, tier};
 }

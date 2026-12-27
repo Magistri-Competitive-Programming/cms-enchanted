@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Shared by the portal, ContestWebServer and AdminWebServer. */
+select.mp-source { display: none !important; }
+button.mp-picker, .mp-list {
+    --edge: var(--border, var(--line));
+    --selected: var(--tint, var(--active));
+    --over: var(--hover, var(--inset));
+    --green: var(--live, #07785c);
+    box-sizing: border-box;
+    font: 700 .89rem/1.45 Manrope, "Segoe UI", sans-serif;
+    color: var(--ink);
+    text-align: left;
+}
+[data-theme=dark] :is(button.mp-picker, .mp-list) { --green: #65eabb; }
+button.mp-picker, .mp-option {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: .65rem;
+    cursor: pointer;
+}
+button.mp-picker {
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    background: var(--field, var(--surface));
+    padding: .68rem .9rem;
+    border-radius: 10px;
+    border: 1px solid var(--edge);
+    vertical-align: middle;
+    transition: background-color .18s, border-color .18s, box-shadow .18s;
+}
+.filters .mp-picker { background: var(--surface); }
+.select .mp-picker, dialog label .mp-picker { width: 100%; }
+.contest-ui button.mp-picker {
+    font-size: .865rem;
+    min-height: 2.15rem;
+    padding: .4rem .8rem;
+    min-width: min(11rem, 100%);
+}
+.bar-actions button.mp-picker {
+    background: var(--bar);
+    color: var(--bar-ink);
+    border-color: #514860;
+    max-width: 12.5rem;
+    min-width: 0;
+}
+button.mp-picker:hover:not(:disabled), button.mp-picker[aria-expanded=true] { border-color: var(--accent); }
+button.mp-picker[aria-expanded=true] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+button.mp-picker[aria-invalid=true] { border-color: var(--warning, var(--danger)); }
+.mp-caption { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button.mp-picker::after, .mp-option[aria-selected=true]::after {
+    content: "";
+    box-sizing: border-box;
+    display: block;
+    flex: none;
+    width: .49rem;
+    height: .49rem;
+    border: solid var(--muted);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+    transition: transform .18s;
+    margin-inline: .5rem .15rem;
+}
+.bar-actions button.mp-picker::after { border-color: var(--signal); }
+button.mp-picker[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); border-color: var(--accent); }
+.mp-list {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: .4rem;
+    max-width: calc(100vw - 20px);
+    z-index: 9999;
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--edge));
+    box-shadow: 0 14px 36px #06051638, 0 2px 6px #06051621;
+    border-radius: 14px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--muted) transparent;
+    font-weight: 600;
+    transform-origin: center top;
+}
+.mp-list.mp-up { transform-origin: center bottom; }
+.mp-group {
+    padding: .55rem .7rem .35rem;
+    text-transform: uppercase;
+    font-size: .685rem;
+    font-weight: 800;
+    letter-spacing: .12em;
+    color: var(--muted);
+}
+.mp-option + .mp-group { margin-top: .35rem; padding-top: .8rem; border-top: 1px solid var(--edge); }
+.mp-option {
+    display: flex;
+    min-height: 2.55rem;
+    border-radius: .55rem;
+    padding: .52rem .7rem;
+    box-sizing: border-box;
+}
+.mp-option .mp-caption { white-space: normal; overflow-wrap: anywhere; }
+.mp-option[aria-disabled=true] { opacity: .48; cursor: default; }
+.mp-option.mp-focus { background: var(--over); }
+.mp-option[aria-selected=true] { background: var(--selected); color: var(--accent); font-weight: 800; }
+.mp-option[aria-selected=true]::after { border-color: currentColor; height: .8rem; }
+.mp-live {
+    display: inline-flex;
+    align-items: center;
+    gap: .38rem;
+    color: var(--green);
+    border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+    background: color-mix(in srgb, currentColor 10%, transparent);
+    border-radius: 6px;
+    padding: .25rem .42rem;
+    font: 800 .645rem/1 Manrope, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    flex: none;
+}
+.mp-live::before {
+    content: "";
+    width: .4rem;
+    height: .4rem;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 .45rem currentColor;
+}
+@keyframes mp-open { from { opacity: .15; transform: scaleY(.97); } }
+@keyframes mp-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 15%, transparent); } }
+@media (prefers-reduced-motion: no-preference) {
+    .mp-list { animation: mp-open .14s ease-out; }
+    .mp-live::before { animation: mp-pulse 1.8s ease-in-out infinite; }
+}
+@media (max-width: 767px) {
+    .bar-actions button.mp-picker { flex: 1 1 4rem; max-width: 11rem; }
+    .mp-option { min-height: 44px; }
+    button.mp-picker { padding-inline: .72rem; gap: .45rem; }
+    button.mp-picker::after { margin-left: .15rem; }
+}

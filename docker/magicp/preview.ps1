@@ -53,8 +53,12 @@ try {
         $training = Invoke-RestMethod "$url/magicp/portal/training"
         $archive = Invoke-RestMethod "$url/magicp/portal/standings/2"
         $competitions = Invoke-RestMethod "$url/magicp/portal/competitions"
+        $trainingLeader = $training.ranking[0]
+        $entrant = $competitions.rows | Where-Object username -CEQ $trainingLeader.username
         if ($catalog.contests.Count -ne 6 -or $training.problems.Count -ne 12 -or
-            $competitions.count -ne 42 -or $competitions.tasks.Count -ne 4 -or
+            $competitions.count -ne 42 -or $competitions.tasks.Count -ne 0 -or
+            $entrant.scores.Count -ne 0 -or $entrant.events -ne 4 -or
+            $entrant.tier -ne $trainingLeader.tier -or $entrant.total -ne $trainingLeader.contestPoints -or
             $archive.rows.Count -ne 42 -or $training.ranking.Count -eq 0) {
             throw 'Dati demo incompleti.'
         }

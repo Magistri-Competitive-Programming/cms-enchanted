@@ -173,24 +173,18 @@ nav [aria-current]::after {
     align-items: start;
     flex-direction: column;
 }
-.eyebrow {
-    display: flex;
-    align-items: center;
-    gap: .7rem;
-    font: 600 .78rem/1.5 "Cascadia Mono", Consolas, monospace;
-    color: #c3a5ff;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-}
-.eyebrow::before { content: ""; width: 28px; height: 2px; background: #a87bff; }
 .hero h1 {
     position: relative;
     font-size: clamp(5.5rem, 7.7vw, 7.65rem);
     line-height: 1.05;
     letter-spacing: -.071em;
-    margin: .55rem 0 1.1rem -.045em;
+    margin: 0 0 1.1rem -.045em;
+    white-space: nowrap;
 }
 .hero h1 span {
+    /* Allow the last glyph to extend past its advance under tight tracking. */
+    padding-right: .13em;
+    margin-right: -.13em;
     color: #b88dff;
     background: linear-gradient(135deg, #dac0ff 6%, #ac82ff 50%, #965bff);
     background-clip: text;
@@ -268,8 +262,6 @@ nav [aria-current]::after {
 /* Standings */
 .board { overflow: hidden; }
 .select { position: relative; display: block; min-width: 0; }
-.select svg { position: absolute; right: 1rem; top: calc(50% - 8px); pointer-events: none; color: var(--muted); }
-.select select { appearance: none; padding-right: 2.75rem; text-overflow: ellipsis; font-weight: 700; }
 .board .select { margin: 1.1rem 1.25rem .4rem; }
 .board-title { color: var(--muted); flex-wrap: wrap; font-size: .9rem; }
 .scroll { overflow-x: auto; }
@@ -457,7 +449,6 @@ footer .brand img { width: 22px; height: auto; }
     .hero h1 { font-size: 4.65rem; }
     .hero p { max-width: 22rem; }
     .hero .btn { padding-inline: 1rem; font-size: .87rem; }
-    .eyebrow { font-size: .7rem; letter-spacing: .1em; }
     .hero::before { background-position: 84% center; }
     .hero .buttons { margin-top: 1.25rem; }
     dl { grid-template-columns: repeat(2, 1fr); }
@@ -481,11 +472,10 @@ footer .brand img { width: 22px; height: auto; }
     .hero::after, [data-theme=light] .hero::after {
         background: linear-gradient(180deg, #0b031d calc(100% - clamp(16rem, 68vw, 23rem)), #0b031d77 calc(100% - 11rem), transparent calc(100% - 7rem));
     }
-    .hero h1 { font-size: clamp(4rem, 16vw, 5rem); margin-block: .5rem .85rem; }
+    .hero h1 { font-size: clamp(3rem, 17vw, 5rem); margin-bottom: .85rem; }
     .hero p { font-size: .93rem; line-height: 1.6; max-width: 25rem; }
     .hero .buttons { gap: .65rem; }
     .hero .btn { min-height: 44px; padding-inline: .85rem; gap: .55rem; }
-    .eyebrow { font-size: .65rem; }
     .dashboard { padding-block: 1.75rem 2.8rem; }
     .section-title { margin-bottom: 1rem; }
     .section-title h2 { font-size: 1.2rem; gap: .55rem; }
@@ -537,7 +527,7 @@ footer .brand img { width: 22px; height: auto; }
 }
 @media (max-width: 385px) {
     .hero .btn { font-size: .8rem; padding-inline: .7rem; }
-    .hero .btn svg, .eyebrow::before { display: none; }
+    .hero .btn svg { display: none; }
     .event, .dashboard .event { padding: .7rem; gap: .7rem; }
     .section-title h2 { font-size: 1.07rem; }
     .pair { grid-template-columns: 1fr; }

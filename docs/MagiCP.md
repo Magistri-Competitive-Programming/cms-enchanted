@@ -194,14 +194,16 @@ Un identificativo numerico apre direttamente la singola gara.
 
 ## Classifiche e rank
 
-In **Classifiche** puoi confrontare quattro viste. Il profilo riporta
-posizione, punti e rank distinti per la generale, il training e le gare.
+In **Classifiche** puoi confrontare quattro viste. Ogni account ha un
+unico rank, calcolato sommando i punti ottenuti in tutte le gare concluse
+e pubblicate a cui ha partecipato. I punti del training influiscono solo
+sul punteggio e sulla posizione nel training e nella generale.
 
 | Vista | Quali punti contano |
 |---|---|
 | Generale | Somma dei punti training e dei punti gare pubblicati. |
 | Punti training | Miglior risultato di ogni esercizio, pesato per la difficoltà. |
-| Punti gare | Somma dei punteggi delle gare concluse e pubblicate in archivio. Apri un nome utente per vedere il dettaglio per gara, dalla più recente. |
+| Punti gare | Totale cumulativo dei punti gara e numero di gare disputate. |
 | Singole gare | Classifica di un evento in diretta o concluso, con il dettaglio per problema. |
 
 Una gara entra nel totale soltanto dopo la fine di tutti i gruppi, inclusi
@@ -214,8 +216,15 @@ la posizione, quindi dopo due primi classificati viene il terzo.
 
 Con `public_archive = false` o `ranking_mode = "disabled"` la vista
 **Punti gare** è vuota e la classifica generale comprende soltanto il training.
-I tre rank usano le stesse soglie, applicate separatamente ai rispettivi
-punteggi. Per modificare i tag conta il rank del training.
+
+| Rank dell'account | Punti gara necessari |
+|---|---:|
+| Novizio | 0 |
+| Apprendista | 400 |
+| Esperto | 1.500 |
+| Maestro | 3.500 |
+| Arcimago | 7.000 |
+| Leggenda | 12.000 |
 
 ## Pubblicazione nel training
 
@@ -244,7 +253,7 @@ fra quelli che lo hanno tentato. Ogni esercizio vale fino a 100 punti per
 livello di difficoltà e il credito parziale è proporzionale. Con nuovi
 risultati cambiano quindi anche i punti del training e della classifica generale.
 La pagina **Rank e badge** spiega i traguardi. Dal livello Esperto
-(1.500 punti) si possono aggiungere e rimuovere tag. Gli amministratori
+(1.500 punti gara) si possono aggiungere e rimuovere tag. Gli amministratori
 del portale hanno sempre questa facoltà.
 
 ## Grafica del portale

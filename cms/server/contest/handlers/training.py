@@ -18,17 +18,13 @@ from cms.db import (
     Task, Testcase, User,
 )
 from cms.db.user import training_problems, training_tags
+from cms.server.contest.standings import StandingsCache
 from .base import BaseHandler
-from .portal_account import AccountError, AccountHandler, avatar_urls, portal_user
-from .portal_archive import contest_totals, eligible_sources
-from .training_contest import TRAINING_CONTEST
-
-
-EXPERT = 1500
-TIERS = (
-    ("Novizio", 0), ("Apprendista", 400), ("Esperto", EXPERT),
-    ("Maestro", 3500), ("Arcimago", 7000), ("Leggenda", 12000),
+from .portal_account import AccountError, AccountHandler, avatar_urls, is_portal_admin, portal_user
+from .portal_archive import (
+    EXPERT, TIERS, account_tier, competition_totals, contest_totals, eligible_sources,
 )
+from .training_contest import TRAINING_CONTEST
 
 
 def difficulty(attempted: int, solved: int) -> int:
@@ -103,15 +99,16 @@ def _points(score: float, maximum: float, value: int) -> int:
     return int(Decimal(str(score)) * value / Decimal(str(maximum)))
 
 
-def _entrant(name: str) -> dict:
+def _entrant(name: str, contest_points: float) -> dict:
     return {
         "username": name, "rank": None, "points": 0, "solved": 0, "attempted": 0,
         "admin": name in config.contest_web_server.portal_admins,
-        "tier": TIERS[0][0], "badges": [],
+        "tier": account_tier(contest_points), "contestPoints": contest_points, "badges": [],
     }
 
 
-def training_data(session: Session, user: User | None, now: datetime) -> dict:
+def training_data(session: Session, user: User | None, now: datetime,
+                  cache: StandingsCache | None = None) -> dict:
     """Recalculate credit as problem difficulty changes, without storing totals."""
     # Score plugins require the task precision and public testcase flags.
     # Eager-load just these fields, never input or expected output files.
@@ -124,6 +121,9 @@ def training_data(session: Session, user: User | None, now: datetime) -> dict:
              .order_by(Task.id.desc()).all())
     ids = [task.id for task, _ in tasks]
     best = _scores(session, ids)
+    contest_points = {}
+    if user or best:
+        contest_points, _, _ = competition_totals(session, now, cache or StandingsCache())
     tags = defaultdict(list)
     if ids:
         for task_id, tag in (session.query(training_tags.c.task_id, training_tags.c.tag)
@@ -144,7 +144,7 @@ def training_data(session: Session, user: User | None, now: datetime) -> dict:
         earned = 0
         for name, score in scores.items():
             if name not in entrants:
-                entrants[name] = _entrant(name)
+                entrants[name] = _entrant(name, contest_points.get(name, 0))
             entry = entrants[name]
             points = _points(score, maximum, value)
             entry["attempted"] += 1
@@ -172,18 +172,20 @@ def training_data(session: Session, user: User | None, now: datetime) -> dict:
             rank = index
             previous = points
         row["rank"] = rank
-        row["tier"] = next(name for name, threshold in reversed(TIERS) if points >= threshold)
         row["badges"] = [badge for threshold, badge in (
             (1, "Primo AC"), (5, "Cinquina"), (25, "Maratoneta"), (100, "Centenario"),
         ) if row["solved"] >= threshold]
         if row["username"] in hard_solves:
             row["badges"].append("Fuoriclasse")
 
-    me = entrants.get(user.username, _entrant(user.username)) if user else None
+    me = None
+    if user:
+        me = entrants.get(user.username) or _entrant(
+            user.username, contest_points.get(user.username, 0))
     admin = bool(me and me["admin"])
     return {
         "problems": problems, "ranking": ranking, "me": me, "admin": admin,
-        "canTag": admin or bool(me and me["points"] >= EXPERT),
+        "canTag": admin or bool(me and me["contestPoints"] >= EXPERT),
         "tiers": [{"name": name, "points": points} for name, points in TIERS],
     }
 
@@ -192,7 +194,7 @@ class TrainingHandler(BaseHandler):
     def get(self):
         self.set_header("Cache-Control", "private, no-store")
         user = portal_user(self)
-        data = training_data(self.sql_session, user, self.timestamp)
+        data = training_data(self.sql_session, user, self.timestamp, self.service.standings_cache)
         entries = data["ranking"]
         if data["me"] and data["me"]["rank"] is None:
             entries = [*entries, data["me"]]
@@ -221,14 +223,16 @@ class TagHandler(AccountHandler):
             raise AccountError(400, "Il tag deve iniziare con una lettera o un numero e avere al massimo 32 caratteri.")
         # Never rely on the client to report its rank. Recheck it against
         # current CMS scores on each edit, including removal.
-        data = training_data(self.sql_session, user, self.timestamp)
-        if not data["canTag"]:
-            raise AccountError(403, "Per modificare i tag devi raggiungere il livello Esperto.")
+        session = self.sql_session
+        if not is_portal_admin(user):
+            scores, _, _ = competition_totals(session, self.timestamp, self.service.standings_cache)
+            if scores.get(user.username, 0) < EXPERT:
+                raise AccountError(403, "Per modificare i tag servono 1.500 punti gara (Esperto).")
         task_id = int(raw_id)
-        if not any(problem["id"] == task_id for problem in data["problems"]):
+        if (task_id > 2_147_483_647 or
+                published_task_ids(session, self.timestamp).filter(Task.id == task_id).first() is None):
             raise AccountError(404, "Problema non disponibile.")
         # Serialize concurrent edits before checking the per-task limit.
-        session = self.sql_session
         key = training_problems.c.task_id
         if session.query(key).filter(key == task_id).with_for_update().scalar() is None:
             raise AccountError(404, "Problema non disponibile.")

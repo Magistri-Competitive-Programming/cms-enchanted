@@ -173,7 +173,6 @@
         <section class="hero">
             <canvas class="sky" aria-hidden="true"></canvas>
             <div class="wrap">
-                <div class="eyebrow">Magistri Competitive Programming</div>
                 <h1>Magi<span>CP</span><svg aria-hidden="true" width="48" height="55" viewBox="0 0 48 55" fill="currentColor"><path d="M16 2h5v9h5v5h9v5h-9v5h-5v10h-5V26h-5v-5H2v-5h9v-5h5zM37 33h3v6h6v3h-6v6h-3v-6h-6v-3h6z"/></svg></h1>
                 <p>La piattaforma di programmazione competitiva della Magistri. Partecipa alle gare e scala le classifiche.</p>
                 <div class="buttons">
@@ -247,7 +246,7 @@
     }
 
     function select(label, options, id) {
-        return `<label class="select"><select id="${id}" aria-label="${label}">${options}</select>${icon("down", 16)}</label>`;
+        return `<div class="select"><select id="${id}" aria-label="${label}">${options}</select></div>`;
     }
 
     function list(archive) {
@@ -259,7 +258,7 @@
             `<div class="filters">
                 ${searchField("Cerca una gara")}
                 ${archive ? "" : select("Stato della gara", `<option value="">Tutte le gare</option>
-                    <option value="live">In corso</option><option value="upcoming">In programma</option>
+                    <option value="live" data-live>In corso</option><option value="upcoming">In programma</option>
                     <option value="ended">Concluse</option>`, "status")}
                 ${select("Anno della gara", `<option value="">Tutti gli anni</option>${options}`, "year")}
             </div>
@@ -280,9 +279,12 @@
     }
 
     function boardPicker(contest) {
-        const options = Object.entries(aggregateBoards).map(([id, title]) =>
-            `<option value="${id}"${contest.id === id ? " selected" : ""}>${title}</option>`).join("") + rankings().map(c =>
-            `<option value="${c.id}"${c.id === contest?.id ? " selected" : ""}>${c.standingsLive ? "● LIVE · " : ""}${esc(c.title)}</option>`).join("");
+        const general = Object.entries(aggregateBoards).map(([id, title]) =>
+            `<option value="${id}"${contest.id === id ? " selected" : ""}>${title}</option>`).join("");
+        const races = rankings().map(c =>
+            `<option value="${c.id}"${c.id === contest.id ? " selected" : ""}${c.standingsLive ? " data-live" : ""}>${esc(c.title)}</option>`).join("");
+        const options = `<optgroup label="Classifiche">${general}</optgroup>` +
+            (races ? `<optgroup label="Singole gare">${races}</optgroup>` : "");
         return select("Scegli una classifica", options, "board-picker");
     }
 
@@ -297,11 +299,12 @@
         const points = scoreFormatter(board);
         modal.innerHTML = `${closeButton}
             <h2 class="identity" id="modal-title">${avatar(row)}${esc(row.username)}${adminBadge(row)}</h2>
-            <p>${esc(contest.title)}${aggregate ? ` · ${plural(row.events, "gara", "gare")} · ${esc(row.tier)}` : ""}</p>
+            <p>${esc(contest.title)}${aggregate ? ` · ${plural(row.events, "gara", "gare")}` : ""}</p>
             <div class="summary-points"><strong>${icon("trophy")} ${row.rank}º posto</strong>
                 <strong>${points(row.total)} punti</strong></div>
-            ${board.tasks.length ? `<p>Punti per ${aggregate ? "gara" : "problema"} rispetto al miglior risultato</p>` : ""}
-            <div class="breakdown">${board.tasks.map((task, i) => `
+            ${aggregate ? `<div class="split-score"><strong>Rank dell’account</strong>${training.tier(row.tier)}</div>` :
+                board.tasks.length ? "<p>Punti per problema rispetto al miglior risultato</p>" : ""}
+            <div class="breakdown">${aggregate ? "" : board.tasks.map((task, i) => `
                 <div>
                     <span>${esc(task)}</span>
                     <strong>${points(row.scores[i])} / ${points(board.best[i])}</strong>
@@ -482,9 +485,9 @@
         }
         const label = contest?.standingsLive ? '<span class="badge live">In diretta</span>' : "";
         const summary = {
-            total: "I punti del training e delle gare concluse determinano il rank generale.",
-            training: "Conta il miglior risultato di ogni problema. Dal rank Esperto puoi gestire i tag.",
-            competitions: "Somma dei punteggi delle gare concluse pubblicate in archivio."
+            total: "Il totale somma training e gare. Il rank dell’account dipende solo dai punti gara.",
+            training: "Per ogni problema conta il tuo invio migliore. I punti training servono per la classifica e i badge.",
+            competitions: "La somma dei punti di tutte le gare concluse e pubblicate determina il rank dell’account."
         };
         page("Classifiche", "", `<div class="board-tabs">${Object.entries(aggregateBoards).map(([key, title]) =>
             `<a href="#/classifiche/${key}"${key === contest.id ? ' aria-current="page"' : ""}>${title.split(" · ")[0]}</a>`).join("")}
@@ -564,7 +567,7 @@
             <h2>4. Consulta i risultati</h2>
             <p>Puoi seguire la classifica in diretta anche senza iscriverti. Durante la gara i problemi sono riservati ai partecipanti. Dopo la chiusura di tutti i gruppi, trovi risultati e problemi pubblicati nell’archivio.</p>
             <h2>5. Continua ad allenarti</h2>
-            <p>Nel <a class="link" href="#/training">training</a> puoi riprovare i problemi pubblicati senza modificare la classifica di gara. I punti sbloccano <a class="link" href="#/rank">rank e badge</a>. Per un confronto con la community, entra nel <a class="link" href="https://discord.gg/cyh2nGuxkN" target="_blank" rel="noopener noreferrer">Discord MagiCP</a>.</p>
+            <p>Nel <a class="link" href="#/training">training</a> puoi riprovare i problemi pubblicati e ottenere badge. Il tuo <a class="link" href="#/rank">rank</a> cresce con i punti delle gare. Per un confronto con la community, entra nel <a class="link" href="https://discord.gg/cyh2nGuxkN" target="_blank" rel="noopener noreferrer">Discord MagiCP</a>.</p>
             <a class="btn primary" href="#/gare">Esplora le gare ${icon("arrow")}</a>
         </article>`);
     }
