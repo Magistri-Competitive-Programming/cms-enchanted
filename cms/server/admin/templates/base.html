@@ -3,7 +3,7 @@
   <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link rel="shortcut icon" href="{{ static_url("static", "favicon.ico") }}" />
+    <link rel="icon" href="{{ static_url("static", "magicp.svg") }}">
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "reset.css") }}">
     <link rel="stylesheet" type="text/css" href="{{ static_url("static", "aws_style.css") }}">
     <script src="{{ static_url("static", "web_rpc.js") }}"></script>
@@ -20,9 +20,9 @@
     <script src="{{ static_url("static", "prism.js") }}" data-manual></script>
 
     {% if contest is none %}
-    <title>Admin</title>
+    <title>MagiCP · Admin</title>
     {% else %}
-    <title>Admin: {{ contest.description }}</title>
+    <title>MagiCP · Admin · {{ contest.description }}</title>
     {% endif %}
 
     <script>
@@ -66,7 +66,7 @@ $(document).ready(init);
   </head>
   <body class="admin">
     <header class="admin-bar">
-      <a class="workspace-brand" href="{{ url() }}"><span class="cms-mark" aria-hidden="true">/&gt;</span> CMS <span class="admin-context">Administration</span></a>
+      <a class="workspace-brand" href="{{ url() }}"><img width="30" src="{{ static_url('static', 'magicp.svg') }}" alt=""> MagiCP <span class="admin-context">Administration</span></a>
       <button type="button" class="nav-disclosure" data-nav-toggle="sidebar" aria-expanded="false">Menu</button>
       {% include "theme_button.html" %}
     </header>

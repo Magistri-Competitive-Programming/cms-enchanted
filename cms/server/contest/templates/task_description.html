@@ -12,15 +12,21 @@
 {% block task_links %}
 <nav class="task-links" aria-label="{{ task.title }}">
     <a href="#statement">{% trans %}Statement{% endtrans %}</a>
+    <a href="#resources">Limiti e allegati</a>
     {% if can_submit %}
     <a href="#submit">{% trans %}Submit a solution{% endtrans %}</a>
     {% endif %}
     <a href="#submissions">{% trans %}Previous submissions{% endtrans %}</a>
+    {% if is_training and multi %}
+    <a href="{{ url() }}/#/training/{{ task.name|urlencode }}">Statistiche e tag ↗</a>
+    {% elif show_ranking %}
+    <a href="{{ contest_url('ranking') }}">Classifica ↗</a>
+    {% endif %}
 </nav>
 {% endblock %}
 
 {% block statement %}
-<section class="statement-panel" id="statement">
+<section class="statement-panel" id="statement" data-pane>
     <div class="section-tools">
         <h2>{% trans %}Statement{% endtrans %}</h2>
         {% if task.statements %}
@@ -38,13 +44,17 @@
         </div>
         {% endif %}
     </div>
+    {% if "statement.txt" in task.attachments and task.statements|length <= 1 %}
+    <article class="statement-text" hidden data-text-url="{{ contest_url('tasks', task.name, 'attachments', 'statement.txt') }}"></article>
+    {% endif %}
     {% if task.statements %}
     <iframe id="statement-viewer" src="{{ statement_url(preferred) }}" title="{{ task.title }} — {{ _("Statement") }}"></iframe>
     {% else %}
-    <p>{% trans %}no statement available{% endtrans %}</p>
+    <p id="statement-viewer">{% trans %}no statement available{% endtrans %}</p>
     {% endif %}
 </section>
 
+<section id="resources" data-pane>
 {% if task.attachments|length > 0 %}
     <h2>{% trans %}Attachments{% endtrans %}</h2>
     <div id="attachments">
@@ -78,7 +88,7 @@
     </div>
 {% endif %}
 
-<details class="task-specs">
+<details class="task-specs" open>
 <summary>{% trans %}Some details{% endtrans %}</summary>
 
 <table class="table table-bordered table-nohover" style="table-layout: fixed">
@@ -157,6 +167,7 @@
     </tbody>
 </table>
 </details>
+</section>
 {% endblock %}
 
 {% block additional_js %}

@@ -1,0 +1,277 @@
+# MagiCP su CMS
+
+Il portale è la pagina iniziale del **ContestWebServer in modalità multigara**.
+Usa lo stesso database PostgreSQL del giudice. Le gare nuove e quelle passate
+compaiono automaticamente quando hanno un gruppo principale. Per mantenere lo
+storico, conserva gare, account, partecipazioni, invii, dataset e risultati
+originali nello stesso database.
+
+## Prova locale con Docker
+
+Servono Docker Desktop in modalità Linux, Docker Compose e PowerShell 7.
+Se hai già l'immagine locale `cms-local:f9aa7d45`, dalla radice di questo
+repository esegui
+
+```powershell
+pwsh -File docker/magicp/preview.ps1
+```
+
+Altrimenti compila prima l'immagine del progetto e specificane il nome.
+Su Windows usa un checkout con terminatori di riga LF per gli script Linux.
+
+```powershell
+docker build -t magicp-cms:local .
+pwsh -File docker/magicp/preview.ps1 -CmsImage magicp-cms:local
+```
+
+Apri [la demo locale](http://127.0.0.1:8898/). La demo contiene **dati inventati**,
+42 account, sei gare e dodici problemi di allenamento. Entra con
+`PixelPanda` e `MagiCP-Test-2026` per provare le funzioni del responsabile del
+training. Per vedere i permessi di un partecipante usa `neonbyte` con la stessa
+password. Mantieni la demo sul computer locale.
+
+| Opzione di `preview.ps1` | Effetto |
+|---|---|
+| `-Port 8897` | Sceglie una porta diversa all'avvio. |
+| `-Restart` | Riavvia il server web dopo una modifica al codice. |
+| `-Stop` | Arresta i servizi conservando i dati della demo. |
+| `-Smoke -Port 8897` | Verifica via HTTP calendario, archivio e training in una demo temporanea su una porta libera. |
+
+Ogni porta identifica un progetto Compose separato. Per fermare o riavviare
+la stessa demo indica la porta scelta al primo avvio. Il database persiste
+nel volume Docker e la gara in diretta termina tre ore dopo il primo avvio.
+
+L'anteprima mostra testi in PDF e risultati simulati. Per valutare nuovi
+programmi servono anche worker, Isolate e servizi di valutazione e punteggio.
+Lo script [seed.py](../docker/magicp/seed.py) accetta soltanto un database
+chiamato `previewfortesting`. L'opzione `--extend` serve per la precedente
+demo a cinque gare e ne controlla utenti e problemi prima di aggiungere dati.
+
+## Installazione su Linux
+
+1. Prepara Linux, PostgreSQL, Python 3.11 o successivo, Isolate con cgroup v2 e
+   i compilatori ammessi. Segui [Installazione di CMS](Installation.rst) per
+   i pacchetti e l'utente di sistema. Per creare il ruolo PostgreSQL e il
+   database consulta [Avvio di CMS](Running%20CMS.rst).
+2. Dalla radice di **questo fork**, come utente di servizio, installa CMS e
+   attiva il relativo ambiente. Scegli una cartella diversa dai sorgenti.
+
+```bash
+python3 install.py --dir="$HOME/cms" cms
+source "$HOME/cms/bin/activate"
+export CMS_CONFIG="$HOME/cms/etc/cms.toml"
+```
+
+3. In `cms.toml` imposta `[database].url`, gli indirizzi in `[services]` e una
+   chiave privata per `[web_server].secret_key`. Usa su tutti i nodi la stessa
+   configurazione e la stessa versione di CMS. Puoi generare la chiave con
+
+```bash
+python -c 'from cmscommon.crypto import get_hex_random_key; print(get_hex_random_key())'
+```
+
+4. Per un **database vuoto** inizializza lo schema e crea gli account di
+   gestione. Gli ultimi due comandi stampano password generate. Custodiscile
+   e cambiale al primo accesso.
+
+```bash
+cmsInitDB
+cmsAddAdmin gestione
+cmsAddUser --bcrypt Nome Cognome responsabile
+```
+
+`gestione` accede al pannello amministrativo CMS. `responsabile` è un utente
+del portale che può ricevere il badge **ADMIN** e pubblicare gli allenamenti
+se lo aggiungi a `portal_admins`. Sostituisci i nomi di esempio con quelli
+effettivi. Gli account in `portal_admins` sono riservati e vanno creati
+dall'organizzatore.
+
+### Aggiornamento di un impianto esistente
+
+Prima dell'aggiornamento ferma i servizi, esegui un backup completo PostgreSQL
+comprensivo dei large object e prova il ripristino su una copia. Conserva
+anche la configurazione. Il solo export delle gare può tralasciare gli avatar,
+i collegamenti tra problemi e i tag.
+
+Per una precedente installazione di **cms-enchanted con lo stesso schema CMS**
+che manca solo delle tabelle MagiCP, installa il codice aggiornato nell'ambiente
+esistente. Verifica che `CMS_CONFIG` punti alla configurazione giusta. Aggiungi
+le tre tabelle mancanti con il seguente comando. Le tabelle esistenti vengono
+lasciate intatte.
+
+```bash
+python - <<'PY'
+from cms.db import engine
+from cms.db.user import user_avatars, training_problems, training_tags
+
+with engine.begin() as conn:
+    for table in (user_avatars, training_problems, training_tags):
+        table.create(bind=conn, checkfirst=True)
+PY
+```
+
+Se parti da CMS 1.5, valuta sulla copia la
+[migrazione completa da 1.5](../cmscontrib/updaters/update_from_1.5.sql), che
+include le tre tabelle. Usala solo sullo schema di partenza previsto. Per
+altre versioni segui le istruzioni della sezione *Updating CMS* in
+[Installation.rst](Installation.rst). Verifica risultati e file prima di
+mettere in servizio la nuova istanza. Con la nuova firma dei cookie gli
+utenti dovranno rieffettuare l'accesso.
+
+## Configurazione del portale
+
+Aggiorna le voci nella sezione esistente di `cms.toml`. Il seguente esempio
+mostra il punteggio dei soli test pubblici durante la gara e quello completo
+dopo la chiusura dell'ultimo gruppo.
+
+```toml
+[contest_web_server]
+listen_address = ["127.0.0.1"]
+listen_port = [8888]
+portal_registration = true
+portal_admins = ["responsabile"]
+ranking_mode = "public"
+public_archive = true
+archive_official_scores = true
+```
+
+| Impostazione | Effetto |
+|---|---|
+| `portal_registration` | Consente la creazione di nuovi account dalla homepage. Ogni gara gestisce le proprie iscrizioni con `allow_registration`. |
+| `portal_admins` | Nomi utente esatti dei responsabili fidati che possono iscrivere partecipanti, pubblicare esercizi e gestire i tag. Il ruolo non assegna permessi nel pannello amministrativo CMS. |
+| `ranking_mode` | `public` usa i test pubblici, `official` include anche i test privati fin dalla diretta, `disabled` nasconde le classifiche delle gare in diretta e in archivio. |
+| `public_archive` | Rende consultabili dopo la chiusura i titoli dei problemi e le classifiche abilitate. Il calendario mantiene visibili anche le gare senza classifica. |
+| `archive_official_scores` | Con archivio pubblico e classifiche abilitate, mostra i punteggi completi alla fine di tutti i gruppi, inclusi ritardi e tempi aggiuntivi. |
+
+**Visibilità dei dati.** La classifica in diretta è consultabile anche da chi
+non ha effettuato l'accesso. Mostra nomi utente, avatar e punti. Le colonne
+dei problemi usano lettere fino alla chiusura. Le partecipazioni nascoste
+sono escluse. Se la gara deve essere privata, imposta `ranking_mode = "disabled"`
+e `public_archive = false` e limita l'accesso all'istanza. Le opzioni sono
+globali per il server. Controlla anche `allow_registration` nelle singole
+gare per impedire nuove iscrizioni dalla pagina nativa di CMS.
+
+I valori del [file di esempio](../config/cms.sample.toml) attivano la
+registrazione e l'archivio. I vecchi file di configurazione che omettono le
+nuove opzioni mantengono disattivate entrambe le funzioni.
+
+## Avvio e gestione delle gare
+
+Avvia `cmsLogService` e, in un secondo terminale con lo stesso ambiente e
+configurazione, `cmsResourceService -a ALL`. Per avviare soltanto il portale
+quando gli altri servizi sono già in esecuzione usa `cmsContestWebServer -c ALL`.
+Un identificativo numerico apre direttamente la singola gara.
+
+- Il [portale](http://127.0.0.1:8888/) elenca le gare del database.
+  Il [pannello CMS](http://127.0.0.1:8889/) gestisce problemi, gruppi,
+  orari, iscrizioni e valutazioni. Queste sono le porte predefinite.
+- In produzione esponi il portale attraverso HTTPS e mantieni il pannello
+  amministrativo ad accesso limitato. Imposta `num_proxies_used` sul numero
+  effettivo di proxy e configura l'inoltro del protocollo e dell'IP. Per gli
+  avatar consenti richieste multipart con un'immagine fino a 2 MiB più i
+  dati del modulo.
+- Crea la gara in CMS, imposta il gruppo principale con data, ora e fuso
+  orario, assegna i problemi e scegli un dataset attivo per ognuno. Verifica
+  che i test pubblici attribuiscano i punti previsti per la diretta. Con
+  `ranking_mode = "public"` e soli test privati si possono vedere tutti zeri.
+- Abilita `allow_registration` per permettere l'iscrizione dal portale fino
+  alla fine del gruppo principale. Se hai configurato squadre, ogni iscritto
+  deve sceglierne una. Eventuali password specifiche della gara e vincoli IP
+  restano validi.
+- Per una gara a inviti lascia disattivato `allow_registration`. Accedi al
+  portale con un account fidato indicato in `portal_admins`, apri la gara
+  e scegli **Aggiungi partecipante**. Inserisci il nome utente di un
+  account CMS esistente. Se hai configurato
+  squadre, seleziona quella del partecipante. L'iscrizione manuale assegna
+  l'utente al gruppo principale e resta disponibile fino alla fine di quel
+  gruppo, anche a gara iniziata. Non puoi iscrivere due volte la stessa
+  persona né usare questa funzione per il training.
+- Prima della gara, prova con un account ordinario la lettura del PDF, un
+  invio corretto e uno errato. Conferma la valutazione nei worker e il
+  punteggio nella classifica. La pagina attiva controlla gli aggiornamenti
+  ogni cinque secondi. Dopo l'ultimo tempo supplementare verifica il risultato
+  anche da una finestra anonima.
+
+## Classifiche e rank
+
+In **Classifiche** puoi confrontare quattro viste. Il profilo riporta
+posizione, punti e rank distinti per la generale, il training e le gare.
+
+| Vista | Quali punti contano |
+|---|---|
+| Generale | Somma dei punti training e dei punti gare pubblicati. |
+| Punti training | Miglior risultato di ogni esercizio, pesato per la difficoltà. |
+| Punti gare | Somma dei punteggi delle gare concluse e pubblicate in archivio. Apri un nome utente per vedere il dettaglio per gara, dalla più recente. |
+| Singole gare | Classifica di un evento in diretta o concluso, con il dettaglio per problema. |
+
+Una gara entra nel totale soltanto dopo la fine di tutti i gruppi, inclusi
+ritardi e tempi supplementari. Se la riapri, i punti spariscono dal totale
+fino alla nuova chiusura. Ogni gara contribuisce con il punteggio mostrato
+in archivio, già arrotondato secondo la sua configurazione CMS. Una
+partecipazione visibile a zero punti conta nel numero di gare. Le assenze
+e le partecipazioni nascoste restano escluse. A parità di punti si condivide
+la posizione, quindi dopo due primi classificati viene il terzo.
+
+Con `public_archive = false` o `ranking_mode = "disabled"` la vista
+**Punti gare** è vuota e la classifica generale comprende soltanto il training.
+I tre rank usano le stesse soglie, applicate separatamente ai rispettivi
+punteggi. Per modificare i tag conta il rank del training.
+
+## Pubblicazione nel training
+
+Per fornire un testo leggibile anche nei browser senza lettore PDF integrato,
+aggiungi al problema un allegato UTF-8 chiamato `statement.txt`. Con al massimo
+una versione del PDF, la scheda mostra questo testo e mantiene il link al PDF.
+Puoi iniziare i titoli con `## ` e indentare le righe degli esempi di quattro
+spazi. Il testo viene mostrato senza interpretare HTML.
+
+1. Entra nel portale con un account indicato in `portal_admins`. Apri il
+   training oppure seleziona **Pubblica nel training** accanto a un problema
+   nell'archivio.
+2. Seleziona un problema di una gara conclusa con dataset attivo. La
+   pubblicazione crea una copia indipendente nella gara riservata
+   `magicp_training`. Lascia questo nome libero. La copia contiene testi,
+   allegati, dataset, test e programmi di supporto. Gli invii di gara e la
+   classifica originale rimangono nella gara di provenienza.
+3. Verifica il testo e prova una soluzione dalla pagina **Training**. I
+   tentativi di allenamento sono illimitati. Se riapri la gara originale,
+   il problema resta sospeso fino alla nuova chiusura. Lo stesso problema
+   può essere pubblicato una sola volta.
+
+Per ogni esercizio conta il miglior punteggio ottenuto sul dataset attivo.
+La difficoltà da 1 a 10 dipende dalla quota di utenti che lo risolvono
+fra quelli che lo hanno tentato. Ogni esercizio vale fino a 100 punti per
+livello di difficoltà e il credito parziale è proporzionale. Con nuovi
+risultati cambiano quindi anche i punti del training e della classifica generale.
+La pagina **Rank e badge** spiega i traguardi. Dal livello Esperto
+(1.500 punti) si possono aggiungere e rimuovere tag. Gli amministratori
+del portale hanno sempre questa facoltà.
+
+## Grafica del portale
+
+Le illustrazioni sono state generate con lo strumento integrato ImageGen e
+salvate in WebP. Queste sono le indicazioni grafiche dei prompt in sintesi.
+
+- [Homepage](../cms/server/contest/static/magicp/hero.webp) — Panorama in
+  pixel art in formato 3:1. Un mago con il portatile, un castello illuminato
+  sul lago, montagne e cielo stellato nei toni del viola. Spazio scuro a
+  sinistra per il titolo. Le animazioni sono in `sky.js`.
+- [Copertine](../cms/server/contest/static/magicp/covers.webp) — Sei paesaggi
+  quadrati in pixel art in una griglia di tre colonne e due righe, con
+  ambientazioni stagionali diverse e senza testo.
+- [Avatar](../cms/server/contest/static/magicp/avatars.webp) — Dodici ritratti
+  di personaggi e animali fantastici, centrati su una griglia di quattro
+  colonne e tre righe per il ritaglio circolare del profilo.
+
+Il [marchio](../cms/server/static/magicp.svg) riprende il logo di MagiCP.
+Il carattere Manrope è incluso con la [licenza OFL](../cms/server/static/manrope-LICENSE.txt).
+
+## Controlli delle classifiche
+
+Con il database di test CMS configurato, esegui la suite del server di gara.
+I test JavaScript della classifica generale usano Node.js senza dipendenze aggiuntive.
+
+```bash
+python -m pytest cmstestsuite/unit_tests/server/contest
+node --test cmstestsuite/unit_tests/server/contest/rankings.test.cjs
+```

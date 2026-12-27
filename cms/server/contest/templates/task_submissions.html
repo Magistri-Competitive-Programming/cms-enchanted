@@ -186,12 +186,19 @@ $(document).ready(function () {
 <div class="span9 task_submissions{% if page == 'task_description' %} task_description{% endif %}">
 
 <div class="page-header task-header">
-    <span class="task-code">{{ task.name }}</span>
+    <span class="task-code">{{ "Training" if is_training else task.name }}</span>
     <h1>{{ task.title }}</h1>
+    <div class="task-limits">
+        {% if task.active_dataset.time_limit is not none %}
+        <span>{{ task.active_dataset.time_limit|format_duration(length="long") }}</span>
+        {% endif %}
+        {% if task.active_dataset.memory_limit is not none %}
+        <span>{{ task.active_dataset.memory_limit|format_size }}</span>
+        {% endif %}
+        <span>{{ score_type.max_score|format_decimal }} pt</span>
+    </div>
     {% block task_links %}{% endblock %}
 </div>
-
-{% block statement %}{% endblock %}
 
 {% if score_type is defined %}
     {% set two_task_scores = score_type.max_public_score > 0
@@ -247,9 +254,14 @@ $(document).ready(function () {
 </div>
 {% endif %}
 
-{% if can_submit %}
+{% block statement %}{% endblock %}
 
-<h2 id="submit">{% trans %}Submit a solution{% endtrans %}</h2>
+{% if can_submit %}
+<section id="submit" data-pane>
+<h2>{% trans %}Submit a solution{% endtrans %}</h2>
+{% if preview_only %}
+<p class="alert">Demo locale. Puoi provare l’invio e consultare lo storico. Le nuove soluzioni restano in attesa perché il valutatore è disattivato.</p>
+{% endif %}
 
   {% set task_type = get_task_type(dataset=task.active_dataset) %}
   {% if task_type.ALLOW_PARTIAL_SUBMISSION %}
@@ -325,10 +337,11 @@ $(document).ready(function () {
     </div>
   {% endif %}
 </div>
-
+</section>
 {% endif %}
 
-<h2 id="submissions">{% trans %}Previous submissions{% endtrans %}</h2>
+<section id="submissions" data-pane>
+<h2>{% trans %}Previous submissions{% endtrans %}</h2>
 
 {% if can_use_tokens_in_contest and actual_phase == 0 %}
 <div style="padding-bottom:10px">
@@ -408,6 +421,7 @@ $(document).ready(function () {
     tokens_info,
     submissions_download_allowed,
     true) }}
+</section>
 
 <div class="modal fade hide wide" id="submission_detail">
     <div class="modal-header">

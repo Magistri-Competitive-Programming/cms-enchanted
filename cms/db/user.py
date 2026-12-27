@@ -34,12 +34,12 @@ from ipaddress import IPv4Network, IPv6Network
 from sqlalchemy.dialects.postgresql import ARRAY, CIDR
 from sqlalchemy.orm import relationship
 from sqlalchemy.schema import Column, ForeignKey, CheckConstraint, \
-    UniqueConstraint, ForeignKeyConstraint
+    UniqueConstraint, ForeignKeyConstraint, Table
 from sqlalchemy.types import Boolean, Integer, String, Unicode, DateTime, \
-    Interval
+    Interval, LargeBinary
 
 from cmscommon.crypto import generate_random_password, build_password
-from . import CastingArray, Codename, Base, Admin, Contest
+from . import CastingArray, Codename, Base, Admin, Contest, metadata
 import typing
 if typing.TYPE_CHECKING:
     from . import Submission, UserTest
@@ -204,6 +204,36 @@ class User(Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
         back_populates="user")
+
+
+# Account images are separate from portable contest dumps and regular User
+# queries. Never load image data for a standings list or during grading.
+user_avatars = Table(
+    "user_avatars", metadata,
+    Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",
+                                         ondelete="CASCADE"), primary_key=True),
+    Column("token", String(32), unique=True, nullable=False),
+    Column("image", LargeBinary, nullable=False),
+)
+
+
+# The clone and its results live independently of the original contest.
+# A source can be copied only once. Deleting the source preserves the clone.
+training_problems = Table(
+    "training_problems", metadata,
+    Column("task_id", Integer, ForeignKey("tasks.id", onupdate="CASCADE",
+                                         ondelete="CASCADE"), primary_key=True),
+    Column("source_task_id", Integer, ForeignKey("tasks.id", onupdate="CASCADE",
+                                                ondelete="SET NULL"), unique=True),
+)
+
+training_tags = Table(
+    "training_tags", metadata,
+    Column("task_id", Integer, ForeignKey(training_problems.c.task_id,
+                                         onupdate="CASCADE", ondelete="CASCADE"),
+           primary_key=True),
+    Column("tag", Unicode(32), primary_key=True),
+)
 
 
 class Team(Base):

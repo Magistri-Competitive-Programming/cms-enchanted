@@ -53,11 +53,12 @@ from cms.grading.languagemanager import get_language
 from cms.grading.steps import COMPILATION_MESSAGES, EVALUATION_MESSAGES
 from cms.server import multi_contest
 from cms.server.util import normalize_login_next_page
-from cms.server.contest.authentication import validate_login
+from cms.server.contest.authentication import set_login_cookie, validate_login
 from cms.server.contest.communication import get_communications
 from cmscommon.crypto import hash_password, validate_password
 from cmscommon.datetime import make_datetime, make_timestamp
 from .contest import ContestHandler, api_login_required
+from .portal_account import PORTAL_COOKIE, clear_contest_sessions
 from ..phase_management import actual_phase_required
 
 
@@ -122,7 +123,7 @@ class RegistrationHandler(ContestHandler):
 
     @multi_contest
     def post(self):
-        if not self.contest.allow_registration:
+        if not self.r_params["registration_open"]:
             raise tornado.web.HTTPError(404)
 
         create_new_user = self.get_argument("new_user") == "true"
@@ -155,7 +156,7 @@ class RegistrationHandler(ContestHandler):
 
     @multi_contest
     def get(self):
-        if not self.contest.allow_registration:
+        if not self.r_params["registration_open"]:
             raise tornado.web.HTTPError(404)
 
         self.r_params["MAX_INPUT_LENGTH"] = self.MAX_INPUT_LENGTH
@@ -195,7 +196,7 @@ class RegistrationHandler(ContestHandler):
         # Check if the username is available
         tot_users = self.sql_session.query(User)\
                         .filter(User.username == username).count()
-        if tot_users != 0:
+        if tot_users != 0 or username in config.contest_web_server.portal_admins:
             # HTTP 409: Conflict
             raise tornado.web.HTTPError(409)
 
@@ -271,12 +272,7 @@ class LoginHandler(ContestHandler):
         if cookie is None:
             self.clear_cookie(cookie_name)
         else:
-            self.set_secure_cookie(
-                cookie_name,
-                cookie,
-                expires_days=None,
-                max_age=config.contest_web_server.cookie_duration,
-            )
+            set_login_cookie(self, cookie_name, cookie)
 
         if participation is None:
             self.redirect(error_page)
@@ -310,6 +306,11 @@ class LogoutHandler(ContestHandler):
     @multi_contest
     def post(self):
         self.clear_cookie(self.contest.name + "_login")
+        if self.is_multi_contest() and self.get_cookie(PORTAL_COOKIE):
+            self.clear_cookie(PORTAL_COOKIE)
+            clear_contest_sessions(self)
+            self.redirect(self.url() + "/")
+            return
         self.redirect(self.contest_url())
 
 

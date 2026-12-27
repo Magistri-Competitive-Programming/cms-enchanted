@@ -1,38 +1,43 @@
 /* Shared palette and navigation controls for both CMS workspaces. */
+@font-face {
+    font-family: Manrope;
+    src: url("manrope.woff2") format("woff2");
+    font-weight: 200 800;
+    font-display: swap;
+}
 :root {
     color-scheme: light;
-    --canvas: #f2f5f7;
+    --canvas: #f7f6fc;
     --surface: #ffffff;
-    --inset: #f5f8fa;
-    --ink: #172a35;
-    --muted: #526773;
-    --line: #cfdbdf;
-    --accent: #00695f;
-    --active: #dff3ed;
-    --action: #00695f;
-    --bar: #102732;
-    --bar-ink: #edf7f5;
-    --signal: #74e2bf;
+    --inset: #f1eff9;
+    --ink: #1d1930;
+    --muted: #5d5872;
+    --line: #dfddec;
+    --accent: #6438b4;
+    --active: #eee6ff;
+    --action: #6b3bc4;
+    --bar: #0d0b18;
+    --bar-ink: #f7f6ff;
+    --signal: #b69aff;
     --danger: #a0363f;
     --danger-bg: #fde7e7;
     --warn: #78510b;
     --warn-bg: #fff1cc;
     --shadow: 0 6px 22px rgba(19, 49, 59, .06);
-    --sans: Inter, "Segoe UI", system-ui, sans-serif;
+    --sans: Manrope, "Segoe UI", system-ui, sans-serif;
     --mono: "IBM Plex Mono", "Cascadia Code", Consolas, monospace;
 }
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --canvas: #0e171e;
-    --surface: #16232c;
-    --inset: #1b2c36;
-    --ink: #e4edf0;
-    --muted: #aec0c9;
-    --line: #364a56;
-    --accent: #81e3c3;
-    --active: #193e39;
-    --action: #116d5d;
-    --bar: #0a151c;
+    --canvas: #0c0b15;
+    --surface: #161522;
+    --inset: #1d1b2c;
+    --ink: #f7f6ff;
+    --muted: #b4b1c8;
+    --line: #343148;
+    --accent: #b69aff;
+    --active: #2c2248;
+    --action: #7242d5;
     --danger: #ffb4b9;
     --danger-bg: #492830;
     --warn: #f6ce83;
@@ -45,11 +50,6 @@ body { background: var(--canvas); color: var(--ink); font-family: var(--sans); }
     color: var(--bar-ink); font: 650 1.06rem/1.25 var(--sans); text-decoration: none;
 }
 .workspace-brand:hover, .workspace-brand:focus { color: white; text-decoration: none; }
-.cms-mark {
-    display: inline-grid; place-items: center; flex: none; width: 2.15rem; height: 2.15rem;
-    background: var(--signal); color: #102c27; border-radius: .45rem;
-    font: bold 1.1rem var(--mono); letter-spacing: -.12em; padding-right: .12em; box-sizing: border-box;
-}
 .theme-toggle, .nav-disclosure {
     display: none; align-items: center; justify-content: center; box-sizing: border-box;
     margin: 0; padding: .4rem .7rem; min-height: 2.2rem; border-radius: .4rem;

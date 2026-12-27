@@ -8,11 +8,17 @@ body.contest-ui { margin: 0; padding: 0; font-size: 15px; line-height: 1.55; }
 .contest-ui :is(pre, code) { font-family: var(--mono); color: var(--accent); background: var(--inset); border-color: var(--line); }
 .contest-ui .page-header { border-bottom: 1px solid var(--line); margin: 0 0 1.4rem; padding: 0 0 1.4rem; }
 .contest-ui .page-header h1 { margin: 0; }
-.workspace-bar { position: sticky; top: 0; z-index: 1010; background: var(--bar); border-bottom: 2px solid #398e7b; }
+.workspace-bar { position: sticky; top: 0; z-index: 1010; background: var(--bar); border-bottom: 2px solid var(--action); }
 .bar-inner, #main.container { width: min(1440px, 94%); margin-inline: auto; }
 .bar-inner { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4.25rem; }
-.contest-ui .workspace-brand { color: var(--bar-ink); }
-.workspace-brand > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.contest-brand { display: flex; min-width: 0; align-items: center; gap: 1rem; }
+.contest-ui .workspace-brand { color: var(--bar-ink); flex: none; font-size: 1.28rem; font-weight: 800; letter-spacing: -.05em; }
+.workspace-brand b { color: var(--signal); }
+.contest-ui .contest-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bar-ink); padding-left: 1rem; border-left: 1px solid #514860; font-weight: 600; }
+.contest-ui .standalone-tools { background: var(--bar); justify-content: space-between; }
+.contest-ui:has(.login_container) { background: linear-gradient(90deg, #0d081e, #0d081eb0 52%, #0d081e0a), url("magicp/hero.webp") 70% center / cover no-repeat fixed; min-height: 100vh; }
+.contest-ui .login_box h1 { font-size: clamp(1.7rem, 3.2vw, 2.5rem); margin: 0 0 .7rem; }
+.contest-ui .login_box .form-horizontal .control-label { color: var(--muted); }
 .bar-actions, .ranking-shortcut, .pdf-tools, .section-tools, .task-links { display: flex; align-items: center; gap: .6rem; }
 .bar-actions { flex: none; }
 .bar-actions form, .bar-actions select, .pdf-tools select { margin: 0; }
@@ -92,8 +98,38 @@ body.contest-ui { margin: 0; padding: 0; font-size: 15px; line-height: 1.55; }
 .overview-info { display: flex; flex-wrap: wrap; gap: 1rem; }
 .overview-info > div { flex: 1 1 18rem; }
 .task-code { color: var(--accent); display: inline-block; margin-bottom: .55rem; }
-.task-links { flex-wrap: wrap; margin-top: 1rem; gap: .4rem 1.25rem; font-size: .875rem; }
-#statement, #submit, #submissions { scroll-margin-top: 6rem; }
+.admin-label {
+    display: inline-block; vertical-align: middle; font: 800 .66rem var(--sans);
+    padding: .2rem .4rem; border-radius: .32rem; background: var(--active); color: var(--accent);
+}
+.task-limits { margin-top: .9rem; display: flex; gap: .5rem; flex-wrap: wrap; }
+.task-limits span { background: var(--inset); border: 1px solid var(--line); color: var(--muted); border-radius: .4rem; font: 600 .8rem var(--mono); padding: .4rem .65rem; }
+.task-links { flex-wrap: wrap; margin-top: 1.3rem; gap: .35rem; font-size: .89rem; }
+.task-links a { color: var(--muted); padding: .6rem .8rem; border-radius: .5rem; font-weight: 700; }
+.task-links a:hover, .task-links a[aria-current], .editor-mode .btn[aria-pressed=true] {
+    background: var(--active); color: var(--accent); text-decoration: none;
+}
+.editor-mode { display: flex; flex-wrap: wrap; gap: .5rem; }
+#source-code { width: 100%; padding: 1rem; resize: vertical; font: .9rem/1.6 var(--mono); tab-size: 4; }
+#editor-note { color: var(--muted); }
+.task_submissions [hidden] { display: none !important; }
+.task_submissions .task_score_container { margin-bottom: 1.3rem; }
+.task_score_container > .well.task_score {
+    display: flex; flex-direction: row; align-items: center; justify-content: center; flex-wrap: wrap;
+    gap: .5rem; font-size: .9rem; box-shadow: none;
+}
+.task_score_container .task_score br { display: none; }
+.task_submissions .task_score_container .task_score.score_0:only-child { background: var(--inset); color: var(--muted); }
+.statement-text { font-size: 1rem; line-height: 1.7; max-width: 76ch; overflow-wrap: anywhere; }
+.statement-text h3 { margin-top: 1.25rem; }
+.statement-text pre { margin-top: .75rem; padding: 1rem; line-height: 1.6; }
+[data-pane] { scroll-margin-top: 9rem; }
+[data-pane] > h2:first-child { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+    .task-links a, .nav-list a { transition: color .18s, background-color .18s; }
+    [data-pane] { animation: appear .24s ease-out; }
+    @keyframes appear { from { opacity: 0; transform: translateY(6px); } }
+}
 .pdf-tools { flex-wrap: wrap; }
 .pdf-tools select { width: auto; }
 #statement-viewer { display: block; width: 100%; height: clamp(22rem, 65vh, 56rem); border: 1px solid var(--line); border-radius: .55rem; box-sizing: border-box; }
@@ -129,8 +165,6 @@ body.contest-ui { margin: 0; padding: 0; font-size: 15px; line-height: 1.55; }
 .contest-ui :is(.announcement_list, .question_list, .message_list) > :is(.announcement, .question, .answer, .no_answer, .message) { background: var(--inset); color: var(--ink); text-shadow: none; border-color: var(--line); }
 div.login_container { position: static; margin: clamp(2rem, 9vh, 7rem) auto; padding: 0 1rem; }
 div.login_box, div.register_box, .contest-list { box-sizing: border-box; width: min(92vw, 38rem); max-width: none; padding: clamp(1.5rem, 4vw, 3.25rem); margin: 1rem auto; }
-.contest-list .nav-list li > a { background: var(--inset); border-color: var(--line); }
-.contest-list li > a.ended { color: var(--muted); }
 @media (max-width: 900px) {
     .bar-actions { gap: .4rem; }
     .bar-user { display: none; }
@@ -138,7 +172,7 @@ div.login_box, div.register_box, .contest-list { box-sizing: border-box; width: 
 }
 @media (max-width: 767px) {
     .bar-inner { flex-wrap: wrap; gap: .45rem; padding: .55rem 0; }
-    .workspace-brand { flex: 1 1 100%; }
+    .contest-brand { flex: 1 1 100%; }
     .bar-actions { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; }
     .bar-actions #lang { flex: 1 1 4rem; min-width: 4rem; }
     #main > .row { grid-template-columns: minmax(0, 1fr); }
@@ -152,7 +186,8 @@ div.login_box, div.register_box, .contest-list { box-sizing: border-box; width: 
     .contest-sidebar .license_notice { grid-column: 1 / -1; }
     .js .contest-sidebar .nav-disclosure { display: inline-flex; justify-self: end; }
     .submission-scroll, .table-scroll, .task-specs, .test_interface .tab-pane { overflow-x: auto; }
-    #statement, #submit, #submissions { scroll-margin-top: 8rem; }
+    [data-pane] { scroll-margin-top: 11rem; }
+    .task-links a { font-size: .82rem; padding: .5rem; }
     .task_score_container > .well { flex: 1; }
     #attachments ul { column-count: 1; }
     .pdf-tools { gap: .35rem; }

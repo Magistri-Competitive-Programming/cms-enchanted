@@ -34,6 +34,7 @@ import functools
 import ipaddress
 import json
 import logging
+import os
 import typing
 
 import collections
@@ -53,9 +54,13 @@ from cms import config, TOKEN_MODE_MIXED
 from cms.db import Contest, Submission, Task, UserTest
 from cms.locale import filter_language_codes
 from cms.server import FileHandlerMixin
-from cms.server.contest.authentication import authenticate_request
+from cms.server.contest.authentication import (
+    authenticate_request, set_login_cookie,
+)
 from cmscommon.datetime import get_timezone
 from .base import BaseHandler
+from .portal_archive import published_mode
+from .training_contest import TRAINING_CONTEST, visible_training
 from ..phase_management import compute_actual_phase
 
 
@@ -102,6 +107,10 @@ class ContestHandler(BaseHandler):
         # Run render_params() now, not at the beginning of the request,
         # because we need contest_name
         self.r_params = self.render_params()
+        if self.r_params["is_training"]:
+            prefix = "/" + TRAINING_CONTEST if self.is_multi_contest() else ""
+            if self.request.path == prefix + "/communication":
+                raise tornado.web.HTTPError(404)
 
     def choose_contest(self):
         """Fill self.contest using contest passed as argument or path.
@@ -116,8 +125,11 @@ class ContestHandler(BaseHandler):
             contest_name = self.path_args[0]
 
             # Select the correct contest or return an error
-            self.contest = self.sql_session.query(Contest)\
-                .filter(Contest.name == contest_name).first()
+            if contest_name == TRAINING_CONTEST:
+                self.contest = visible_training(self.sql_session, self.timestamp)
+            else:
+                self.contest = self.sql_session.query(Contest)\
+                    .filter(Contest.name == contest_name).first()
             if self.contest is None:
                 self.contest = Contest(
                     name=contest_name, description=contest_name)
@@ -131,6 +143,8 @@ class ContestHandler(BaseHandler):
             # Select the contest specified on the command line
             self.contest = Contest.get_from_id(
                 self.service.contest_id, self.sql_session)
+            if self.contest.name == TRAINING_CONTEST:
+                self.contest = visible_training(self.sql_session, self.timestamp)
 
     def get_current_user(self) -> Participation | None:
         """Return the currently logged in participation.
@@ -183,12 +197,7 @@ class ContestHandler(BaseHandler):
         if cookie is None:
             self.clear_cookie(cookie_name)
         elif self.refresh_cookie:
-            self.set_secure_cookie(
-                cookie_name,
-                cookie,
-                expires_days=None,
-                max_age=config.contest_web_server.cookie_duration,
-            )
+            set_login_cookie(self, cookie_name, cookie)
 
         self.impersonated_by_admin = impersonated
         return participation
@@ -197,7 +206,15 @@ class ContestHandler(BaseHandler):
         ret = super().render_params()
 
         ret["contest"] = self.contest
-        ret["ranking_mode"] = config.contest_web_server.ranking_mode
+        training = self.contest.name == TRAINING_CONTEST
+        ret["is_training"] = training
+        ret["preview_only"] = os.environ.get("MAGICP_DEMO") == "1"
+        ret["portal_admins"] = config.contest_web_server.portal_admins
+        ret["ranking_mode"] = "disabled" if training else config.contest_web_server.ranking_mode
+        # Multi-contest enrollment always goes through an authenticated
+        # portal account. Existing participation logins still work directly.
+        ret["registration_open"] = (
+            not self.is_multi_contest() and not training and self.contest.allow_registration)
 
         if self.contest_url is not None:
             ret["contest_url"] = self.contest_url
@@ -207,11 +224,16 @@ class ContestHandler(BaseHandler):
         else:
             ret["phase"] = self.current_user.group.phase(self.timestamp)
 
-        ret["questions_enabled"] = self.contest.allow_questions
+        ret["questions_enabled"] = self.contest.allow_questions and not training
         ret["testing_enabled"] = self.contest.allow_user_tests
 
         if self.current_user is not None:
             participation = self.current_user
+            if self.is_multi_contest() and not training:
+                archived = published_mode(self.contest, self.timestamp)
+                if archived:
+                    ret["ranking_mode"] = archived
+                    ret["archive_url"] = self.url() + "/#/classifiche/" + str(self.contest.id)
             group = participation.group
             ret["group"] = group
             ret["participation"] = participation
@@ -264,6 +286,8 @@ class ContestHandler(BaseHandler):
         return: the corresponding task object, if found.
 
         """
+        if self.contest.name == TRAINING_CONTEST:
+            return next((t for t in self.contest.tasks if t.name == task_name), None)
         return self.sql_session.query(Task) \
             .filter(Task.contest == self.contest) \
             .filter(Task.name == task_name) \

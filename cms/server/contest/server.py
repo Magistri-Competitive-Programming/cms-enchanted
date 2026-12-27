@@ -51,6 +51,10 @@ from .standings import StandingsCache
 from .handlers import HANDLERS
 from .handlers.base import ContestListHandler
 from .handlers.main import MainHandler
+from .handlers.portal_account import PORTAL_ACCOUNT_HANDLERS
+from .handlers.portal_archive import PORTAL_ARCHIVE_HANDLERS
+from .handlers.training import TRAINING_HANDLERS
+from .handlers.training_contest import TRAINING_CONTEST_HANDLERS
 
 
 logger = logging.getLogger(__name__)
@@ -87,13 +91,18 @@ class ContestWebServer(WebService):
         self.standings_cache = StandingsCache()
 
         if self.contest_id is None:
-            HANDLERS.append((r"", MainHandler))
-            handlers = [(r'/', ContestListHandler)]
+            handlers = [
+                (r'/', ContestListHandler),
+                *PORTAL_ACCOUNT_HANDLERS,
+                *PORTAL_ARCHIVE_HANDLERS,
+                *TRAINING_CONTEST_HANDLERS,
+                *TRAINING_HANDLERS,
+                (r'/([^/]+)', MainHandler),
+            ]
             for h in HANDLERS:
                 handlers.append((r'/([^/]+)' + h[0],) + h[1:])
         else:
-            HANDLERS.append((r"/", MainHandler))
-            handlers = HANDLERS
+            handlers = [*HANDLERS, (r"/", MainHandler)]
 
         super().__init__(
             listen_port,

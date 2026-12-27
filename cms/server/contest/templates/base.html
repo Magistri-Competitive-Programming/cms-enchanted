@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="{{ translation.identifier }}">
+<html lang="{{ translation.identifier }}" data-default-theme="dark">
     <head>
         <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-        <title>{% block title %}{% endblock title %}</title>
+        <title>{% block title %}{% endblock title %} · MagiCP</title>
 
-        <link rel="shortcut icon" href="{{ static_url("static", "favicon.ico") }}" />
+        <link rel="icon" href="{{ static_url("static", "magicp.svg") }}">
         <link rel="stylesheet" href="{{ static_url("static", "css", "bootstrap.css") }}">
         <link rel="stylesheet" href="{{ static_url("static", "cws_style.css") }}">
 
@@ -18,11 +18,17 @@
         <script src="{{ static_url("static", "jq", "jquery-migrate-3.3.2.min.js") }}"></script>
         <script src="{{ static_url("static", "js", "bootstrap.js") }}"></script>
         <script src="{{ static_url("static", "cws_utils.js") }}"></script>
+        <script defer src="{{ static_url("static", "magicp", "workspace.js") }}"></script>
 
         {% block js %}{% endblock js %}
     </head>
     <body class="contest-ui">
-        {% block standalone_tools %}<div class="standalone-tools">{% include "theme_button.html" %}</div>{% endblock %}
+        {% block standalone_tools %}
+        <div class="standalone-tools">
+            <a class="workspace-brand" href="{{ url() }}"><img width="28" src="{{ static_url('static', 'magicp.svg') }}" alt="">MagiCP</a>
+            {% include "theme_button.html" %}
+        </div>
+        {% endblock %}
         {% block body %}{% endblock body %}
     </body>
 </html>
