@@ -16,7 +16,7 @@
         <tr{% if row.username == user.username %} class="current-entrant"{% endif %}>
             <td class="place">#{{ row.rank }}</td>
             <th scope="row">
-                {{ row.username }}
+                {% if handler.is_multi_contest() %}<a href="{{ url() }}/#/profilo/{{ row.username|urlencode }}">{{ row.username }}</a>{% else %}{{ row.username }}{% endif %}
                 {% if row.username in portal_admins %}<span class="admin-label">ADMIN</span>{% endif %}
                 {% if row.username == user.username %}<small>({% trans %}you{% endtrans %})</small>{% endif %}
             </th>

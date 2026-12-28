@@ -5,66 +5,54 @@
 {% block core %}
 
 
-<div class="span9">
-
-<div class="page-header">
-    <h1>{% trans %}Overview{% endtrans %}</h1>
-</div>
+<div class="span9 contest-overview">
+{% set mine = standings.rows|selectattr("username", "equalto", user.username)|first if show_ranking else none %}
+<header class="task-header">
+    <div class="task-intro">
+        <span class="task-code" data-glyph="grid">{% trans %}Overview{% endtrans %}</span>
+        <h1>{{ contest.description or contest.name }}</h1>
+    </div>
+    {% if mine %}
+    <a class="overview-points" href="{{ contest_url('ranking') }}">
+        <span data-glyph="award">{{ _("Public scores") if ranking_mode == "public" else _("Official scores") }}</span>
+        <strong><span id="overview-total">{{ mine.total|format_decimal }}</span> pt</strong>
+    </a>
+    {% endif %}
+</header>
 
 {% if actual_phase >= 0 or participation.unrestricted %}
-<h2>{% trans %}Task overview{% endtrans %}</h2>
-
-<div class="table-scroll">
-<table class="table table-bordered table-striped">
-    <thead>
-        <tr>
-            <th>{% trans %}Task{% endtrans %}</th>
-            <th>{% trans %}Name{% endtrans %}</th>
-            <th>{% trans %}Time limit{% endtrans %}</th>
-            <th>{% trans %}Memory limit{% endtrans %}</th>
-            <th>{% trans %}Type{% endtrans %}</th>
-            <th>{% trans %}Files{% endtrans %}</th>
-{% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
-            <th>{% trans %}Tokens{% endtrans %}</th>
-{% endif %}
-        </tr>
-    </thead>
-    <tbody>
-{% for t_iter in contest.tasks %}
-        {% set task_allowed_languages = t_iter.get_allowed_languages() %}
-        {% set extensions = "[%s]"|format(task_allowed_languages|map("to_language")|map(attribute="source_extension")|unique|join("|")) %}
-        <tr>
-            <th><a class="nav-code" href="{{ contest_url("tasks", t_iter.name, "description") }}">{{ t_iter.name }}</a></th>
-            <td><a href="{{ contest_url("tasks", t_iter.name, "description") }}">{{ t_iter.title }}</a></td>
-            <td>
-    {% if t_iter.active_dataset.time_limit is not none %}
-        {{ t_iter.active_dataset.time_limit|format_duration(length="long") }}
-    {% else %}
-        {% trans %}N/A{% endtrans %}
-    {% endif %}
-            </td>
-            <td>
-    {% if t_iter.active_dataset.memory_limit is not none %}
-        {{ t_iter.active_dataset.memory_limit|format_size }}
-    {% else %}
-        {% trans %}N/A{% endtrans %}
-    {% endif %}
-            </td>
-            <td>{{ get_task_type(dataset=t_iter.active_dataset).name }}</td>
-            <td>{{ t_iter.submission_format|map("replace", ".%l", extensions)|join(" ") }}</td>
-    {% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
-            <td>
-        {% if t_iter.token_mode == TOKEN_MODE_FINITE or t_iter.token_mode == TOKEN_MODE_INFINITE %}
-            {% trans %}Yes{% endtrans %}
-        {% else %}
-            {% trans %}No{% endtrans %}
+<h2>{% trans %}Task overview{% endtrans %} <span class="count">{{ contest.tasks|length }}</span></h2>
+<div class="problem-grid">
+{% for task in contest.tasks %}
+    {% set extensions = "[%s]"|format((task.get_allowed_languages() or [])|map("to_language")|map(attribute="source_extension")|unique|join("|")) %}
+    <a class="contest-problem" href="{{ contest_url('tasks', task.name, 'description') }}">
+        <span class="problem-index">{{ "%02d"|format(loop.index) }}</span>
+        <div>
+            <strong>{{ task.title }}</strong>
+            <small>{{ task.name }} · {{ get_task_type(dataset=task.active_dataset).name }}</small>
+        </div>
+        {% if mine and task.name in standings.tasks %}
+        {% set score = mine.scores[standings.tasks.index(task.name)] %}
+        {% set plugin = get_score_type(dataset=task.active_dataset) %}
+        {% set maximum = (plugin.max_public_score if ranking_mode == "public" else plugin.max_score) if plugin is defined else 0 %}
+        <b data-race-score="{{ task.name }}" data-max="{{ maximum }}" data-value="{{ score }}">
+            <span>{{ score|format_decimal }}</span> pt
+        </b>
         {% endif %}
-            </td>
-    {% endif %}
-        </tr>
+        <div class="problem-info">
+            {% if task.active_dataset.time_limit is not none %}
+            <span data-glyph="clock">{{ task.active_dataset.time_limit|format_decimal }} s</span>
+            {% endif %}
+            {% if task.active_dataset.memory_limit is not none %}
+            <span data-glyph="memory">{{ task.active_dataset.memory_limit|format_size }}</span>
+            {% endif %}
+            <span data-glyph="code">{{ task.submission_format|map("replace", ".%l", extensions)|join(" ") }}</span>
+            {% if tokens_contest != TOKEN_MODE_DISABLED and tokens_tasks != TOKEN_MODE_DISABLED %}
+            <span>{% trans %}Tokens{% endtrans %} · {{ _("Yes") if task.token_mode in (TOKEN_MODE_FINITE, TOKEN_MODE_INFINITE) else _("No") }}</span>
+            {% endif %}
+        </div>
+    </a>
 {% endfor %}
-    </tbody>
-</table>
 </div>
 {% endif %}
 

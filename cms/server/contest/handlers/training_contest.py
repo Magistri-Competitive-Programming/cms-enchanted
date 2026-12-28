@@ -5,18 +5,47 @@
 import re
 from datetime import datetime
 
-from sqlalchemy import and_, func
+from sqlalchemy import and_, func, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import contains_eager
 
 from cms import TOKEN_MODE_DISABLED, config
-from cms.db import Contest, Group, Participation, Session, Task
+from cms.db import Contest, Group, Participation, Session, Task, User
 from cms.db.user import training_problems
 from cmscommon.constants import SCORE_MODE_MAX
 from .portal_account import AccountError, AccountHandler, EnterHandler
 
 
 TRAINING_CONTEST = "magicp_training"
+
+
+def training_roster(session: Session):
+    """Include new accounts even before an external import is reconciled.
+
+    Only the dedicated training contest opts in. A single-contest install
+    or an empty portal must not publish the CMS user directory.
+    """
+    return (session.query(User.username)
+            .select_from(Contest)
+            .join(User, true())
+            .outerjoin(Participation, and_(Participation.contest_id == Contest.id,
+                                           Participation.user_id == User.id))
+            .filter(Contest.name == TRAINING_CONTEST, Contest.main_group_id.isnot(None)))
+
+
+def enroll_training_users(session: Session, user_id: int | None = None):
+    """Fill missing memberships without overwriting hidden flags, groups or restrictions."""
+    if user_id is not None:
+        # A concurrent first publication must see this registration or vice versa.
+        session.query(func.pg_advisory_xact_lock_shared(func.hashtext("cms.magicp_training"))).scalar()
+    missing = (training_roster(session)
+               .with_entities(User.id, Contest.id, Contest.main_group_id)
+               .filter(Participation.id.is_(None)))
+    if user_id is not None:
+        missing = missing.filter(User.id == user_id)
+    session.execute(insert(Participation.__table__).from_select(
+        ["user_id", "contest_id", "group_id"], missing.statement
+    ).on_conflict_do_nothing(index_elements=["contest_id", "user_id"]))
 
 
 def visible_training(session: Session, now: datetime, task_name: str | None = None) -> Contest | None:
@@ -117,6 +146,7 @@ def publish_problem(session: Session, source_id: int, now: datetime) -> tuple[st
     if existing is not None:
         return existing, False
     task = _clone_task(session, source, _training_contest(session))
+    enroll_training_users(session)
     return task.name, True
 
 
@@ -142,9 +172,7 @@ class TrainHandler(EnterHandler):
             raise AccountError(404, "Problema non disponibile per l’allenamento.")
         # Concurrent tabs can safely join once. Existing per-user restrictions
         # remain intact and are checked by CMS on entry and every later request.
-        self.sql_session.execute(insert(Participation.__table__).values(
-            user_id=user.id, contest_id=contest.id, group_id=contest.main_group.id
-        ).on_conflict_do_nothing(index_elements=["contest_id", "user_id"]))
+        enroll_training_users(self.sql_session, user.id)
         if not self.enter_contest(user, contest):
             raise AccountError(403, "Accesso all’allenamento non consentito.")
         self.sql_session.commit()

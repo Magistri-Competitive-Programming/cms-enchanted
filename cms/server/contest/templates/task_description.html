@@ -11,12 +11,12 @@
 
 {% block task_links %}
 <nav class="task-links" aria-label="{{ task.title }}">
-    <a href="#statement">{% trans %}Statement{% endtrans %}</a>
-    <a href="#resources">Limiti e allegati</a>
+    <a data-glyph="book" href="#statement">{{ "Testo" if translation.identifier.startswith("it") else _("Statement") }}</a>
+    <a data-glyph="paperclip" href="#resources">Limiti e allegati</a>
     {% if can_submit %}
-    <a href="#submit">{% trans %}Submit a solution{% endtrans %}</a>
+    <a data-glyph="send" href="#submit">{{ "Invia soluzione" if translation.identifier.startswith("it") else _("Submit a solution") }}</a>
     {% endif %}
-    <a href="#submissions">{% trans %}Previous submissions{% endtrans %}</a>
+    <a data-glyph="history" href="#submissions">{{ "Invii" if translation.identifier.startswith("it") else _("Previous submissions") }} <span class="count">{{ submissions|length }}</span></a>
     {% if is_training and multi %}
     <a href="{{ url() }}/#/training/{{ task.name|urlencode }}">Statistiche e tag ↗</a>
     {% elif show_ranking %}
@@ -40,7 +40,7 @@
                 {% endfor %}
             </select>
             {% endif %}
-            <a class="btn" id="statement-link" href="{{ statement_url(preferred) }}" target="_blank" rel="noopener">{% trans %}Open PDF{% endtrans %} ↗</a>
+            <a class="btn" id="statement-link" data-glyph="external" href="{{ statement_url(preferred) }}" target="_blank" rel="noopener">{% trans %}Open PDF{% endtrans %}</a>
         </div>
         {% endif %}
     </div>
@@ -48,7 +48,7 @@
     <article class="statement-text" hidden data-text-url="{{ contest_url('tasks', task.name, 'attachments', 'statement.txt') }}"></article>
     {% endif %}
     {% if task.statements %}
-    <iframe id="statement-viewer" src="{{ statement_url(preferred) }}" title="{{ task.title }} — {{ _("Statement") }}"></iframe>
+    <iframe id="statement-viewer" src="{{ statement_url(preferred) }}#toolbar=0&amp;view=FitH" title="{{ task.title }} — {{ _("Statement") }}"></iframe>
     {% else %}
     <p id="statement-viewer">{% trans %}no statement available{% endtrans %}</p>
     {% endif %}
@@ -173,7 +173,7 @@
 {% block additional_js %}
 {{ super() }}
 $(document).on("change", "#statement-language", function () {
-    $("#statement-viewer").attr("src", this.value);
+    $("#statement-viewer").attr("src", this.value + "#toolbar=0&view=FitH");
     $("#statement-link").attr("href", this.value);
 });
 {% endblock %}

@@ -24,12 +24,12 @@ from .portal_account import AccountError, AccountHandler, avatar_urls, is_portal
 from .portal_archive import (
     EXPERT, TIERS, account_tier, competition_totals, contest_totals, eligible_sources,
 )
-from .training_contest import TRAINING_CONTEST
+from .training_contest import TRAINING_CONTEST, training_roster
 
 
-def difficulty(attempted: int, solved: int) -> int:
-    """Two virtual solves and two failed attempts soften small sample sizes."""
-    return 1 + (10 * (attempted - solved + 2)) // (attempted + 4)
+def difficulty(participants: int, solved: int) -> int:
+    """Use every visible trainee, with two virtual solves and two non-solves."""
+    return 1 + (10 * (participants - solved + 2)) // (participants + 4)
 
 
 def _published_tasks(session: Session, now: datetime):
@@ -108,7 +108,8 @@ def _entrant(name: str, contest_points: float) -> dict:
 
 
 def training_data(session: Session, user: User | None, now: datetime,
-                  cache: StandingsCache | None = None) -> dict:
+                  cache: StandingsCache | None = None, *,
+                  contest_points: dict[str, float] | None = None) -> dict:
     """Recalculate credit as problem difficulty changes, without storing totals."""
     # Score plugins require the task precision and public testcase flags.
     # Eager-load just these fields, never input or expected output files.
@@ -121,9 +122,11 @@ def training_data(session: Session, user: User | None, now: datetime,
              .order_by(Task.id.desc()).all())
     ids = [task.id for task, _ in tasks]
     best = _scores(session, ids)
-    contest_points = {}
-    if user or best:
-        contest_points, _, _ = competition_totals(session, now, cache or StandingsCache())
+    names = [name for name, in training_roster(session).filter(Participation.hidden.isnot(True))]
+    if contest_points is None:
+        contest_points = {}
+        if user or names:
+            contest_points, _, _ = competition_totals(session, now, cache or StandingsCache())
     tags = defaultdict(list)
     if ids:
         for task_id, tag in (session.query(training_tags.c.task_id, training_tags.c.tag)
@@ -132,19 +135,17 @@ def training_data(session: Session, user: User | None, now: datetime,
             tags[task_id].append(tag)
 
     problems = []
-    entrants = {}
+    entrants = {name: _entrant(name, contest_points.get(name, 0)) for name in names}
     hard_solves = set()
     for task, source in tasks:
         maximum = _maximum(task)
         scores = {name: round(score, task.score_precision)
-                  for name, score in best[task.id].items()} if maximum else {}
+                  for name, score in best[task.id].items() if name in entrants} if maximum else {}
         solved = {name for name, score in scores.items() if score >= maximum}
-        level = difficulty(len(scores), len(solved))
+        level = difficulty(len(entrants), len(solved))
         value = 100 * level
         earned = 0
         for name, score in scores.items():
-            if name not in entrants:
-                entrants[name] = _entrant(name, contest_points.get(name, 0))
             entry = entrants[name]
             points = _points(score, maximum, value)
             entry["attempted"] += 1
@@ -158,7 +159,8 @@ def training_data(session: Session, user: User | None, now: datetime,
         problems.append({
             "id": task.id, "name": task.name, "title": task.title,
             "source": source, "difficulty": level, "tags": tags[task.id],
-            "attemptedCount": len(scores), "solvedCount": len(solved),
+            "participantCount": len(entrants), "attemptedCount": len(scores),
+            "solvedCount": len(solved),
             "points": value, "earned": earned, "maxScore": maximum,
             "score": scores.get(user.username) if user else None,
             "solved": user is not None and user.username in solved,
@@ -184,7 +186,8 @@ def training_data(session: Session, user: User | None, now: datetime,
             user.username, contest_points.get(user.username, 0))
     admin = bool(me and me["admin"])
     return {
-        "problems": problems, "ranking": ranking, "me": me, "admin": admin,
+        "problems": problems, "ranking": ranking, "participantCount": len(entrants),
+        "me": me, "admin": admin,
         "canTag": admin or bool(me and me["contestPoints"] >= EXPERT),
         "tiers": [{"name": name, "points": points} for name, points in TIERS],
     }

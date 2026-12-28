@@ -28,7 +28,9 @@ Apri [la demo locale](http://127.0.0.1:8898/). La demo contiene **dati inventati
 42 account, sei gare e dodici problemi di allenamento. Entra con
 `PixelPanda` e `MagiCP-Test-2026` per provare le funzioni del responsabile del
 training. Per vedere i permessi di un partecipante usa `neonbyte` con la stessa
-password. Mantieni la demo sul computer locale.
+password. Nelle nuove demo, apri **Training → Acqua → Invii → dettagli** per
+provare il riepilogo di quattro subtask con cinque test ciascuno.
+Mantieni la demo sul computer locale.
 
 | Opzione di `preview.ps1` | Effetto |
 |---|---|
@@ -91,28 +93,30 @@ dall'organizzatore.
 Prima dell'aggiornamento ferma i servizi, esegui un backup completo PostgreSQL
 comprensivo dei large object e prova il ripristino su una copia. Conserva
 anche la configurazione. Il solo export delle gare può tralasciare gli avatar,
-i collegamenti tra problemi e i tag.
+i profili pubblici, i collegamenti tra problemi e i tag.
 
 Per una precedente installazione di **cms-enchanted con lo stesso schema CMS**
 che manca solo delle tabelle MagiCP, installa il codice aggiornato nell'ambiente
-esistente. Verifica che `CMS_CONFIG` punti alla configurazione giusta. Aggiungi
-le tre tabelle mancanti con il seguente comando. Le tabelle esistenti vengono
-lasciate intatte.
+esistente. Verifica che `CMS_CONFIG` punti alla configurazione giusta.
+Il server web multigara crea le tabelle accessorie mancanti all'avvio.
+Se il ruolo in uso non può creare tabelle, esegui prima il seguente comando
+con un ruolo autorizzato e assegna al ruolo di servizio i permessi di lettura
+e scrittura. Le tabelle esistenti vengono lasciate intatte.
 
 ```bash
 python - <<'PY'
 from cms.db import engine
-from cms.db.user import user_avatars, training_problems, training_tags
+from cms.db.user import user_avatars, user_profiles, training_problems, training_tags
 
 with engine.begin() as conn:
-    for table in (user_avatars, training_problems, training_tags):
+    for table in (user_avatars, user_profiles, training_problems, training_tags):
         table.create(bind=conn, checkfirst=True)
 PY
 ```
 
 Se parti da CMS 1.5, valuta sulla copia la
 [migrazione completa da 1.5](../cmscontrib/updaters/update_from_1.5.sql), che
-include le tre tabelle. Usala solo sullo schema di partenza previsto. Per
+include le quattro tabelle. Usala solo sullo schema di partenza previsto. Per
 altre versioni segui le istruzioni della sezione *Updating CMS* in
 [Installation.rst](Installation.rst). Verifica risultati e file prima di
 mettere in servizio la nuova istanza. Con la nuova firma dei cookie gli
@@ -192,6 +196,21 @@ Un identificativo numerico apre direttamente la singola gara.
   ogni cinque secondi. Dopo l'ultimo tempo supplementare verifica il risultato
   anche da una finestra anonima.
 
+## Profilo pubblico
+
+In `#/profilo` puoi modificare la bio (fino a 500 caratteri) e indicare i
+nomi utente su GitHub, Instagram, Olinfo, YouTube, Codeforces e Discord.
+Inserisci solo il nome utente, con o senza `@`, e svuota il campo per
+rimuoverlo. Sono dati pubblici dichiarati dall'utente, senza verifica
+della titolarità o accesso agli account esterni.
+
+Il profilo `#/profilo/<username>` mostra avatar, bio, riferimenti social,
+statistiche di training e risultati delle gare concluse e pubblicate.
+Nome, cognome ed email restano privati. Il calendario conta gli invii
+ufficiali degli ultimi 365 giorni per giorno UTC. Sono esclusi gli invii
+di gare ancora in corso, partecipazioni nascoste e problemi di training
+ritirati. I punti e le posizioni seguono le stesse regole delle classifiche.
+
 ## Classifiche e rank
 
 In **Classifiche** puoi confrontare quattro viste. Ogni account ha un
@@ -226,7 +245,15 @@ Con `public_archive = false` o `ranking_mode = "disabled"` la vista
 | Arcimago | 7.000 |
 | Leggenda | 12.000 |
 
-## Pubblicazione nel training
+## Iscrizione automatica e pubblicazione nel training
+
+La prima pubblicazione crea il contest di training e iscrive gli account CMS
+già esistenti. Il portale iscrive i nuovi utenti alla registrazione. A ogni
+avvio e ogni cinque minuti il server in modalità multi-contest recupera le
+iscrizioni mancanti, ad esempio dopo un’importazione. Chi non ha ancora
+inviato soluzioni compare con zero punti. Le partecipazioni nascoste nel
+training restano escluse dalla classifica e dal calcolo della difficoltà.
+L’iscrizione alle gare rimane separata.
 
 Per fornire un testo leggibile anche nei browser senza lettore PDF integrato,
 aggiungi al problema un allegato UTF-8 chiamato `statement.txt`. Con al massimo
@@ -249,7 +276,9 @@ spazi. Il testo viene mostrato senza interpretare HTML.
 
 Per ogni esercizio conta il miglior punteggio ottenuto sul dataset attivo.
 La difficoltà da 1 a 10 dipende dalla quota di utenti che lo risolvono
-fra quelli che lo hanno tentato. Ogni esercizio vale fino a 100 punti per
+sul totale degli utenti visibili, compresi quelli senza invii. Per stabilizzare
+la stima si aggiungono quattro partecipanti virtuali, due dei quali risolvono
+il problema. Ogni esercizio vale fino a 100 punti per
 livello di difficoltà e il credito parziale è proporzionale. Con nuovi
 risultati cambiano quindi anche i punti del training e della classifica generale.
 La pagina **Rank e badge** spiega i traguardi. Dal livello Esperto

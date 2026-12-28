@@ -297,9 +297,18 @@ def submit(session, person, task, number, when, points, public=True):
         opaque_id=number, participation=person, task=task, language="C++20 / g++",
         timestamp=when, comment="Risultato simulato per la demo")
     details = []
+    if task.active_dataset.score_type == "GroupMin":
+        # Four independently scored groups, five tests each.
+        points = points // 25 * 25
     for i in range(20):
         outcome = "Correct" if i * 5 < points else "Not correct"
         details.append({"idx": f"{i:02}", "outcome": outcome, "text": [outcome]})
+    if task.active_dataset.score_type == "GroupMin":
+        details = [{
+            "idx": group + 1, "score": 25 if group * 25 < points else 0,
+            "max_score": 25, "score_fraction": int(group * 25 < points),
+            "testcases": details[group * 5:(group + 1) * 5],
+        } for group in range(4)]
     session.add(SubmissionResult(
         submission=attempt, dataset=task.active_dataset, compilation_outcome="ok",
         evaluation_outcome="ok", score=float(points), score_details=details,
@@ -343,6 +352,7 @@ def create_event(session, fixture, index, users, now, rng):
 
 
 def practice(session, users, tasks, now):
+    from cms import FEEDBACK_LEVEL_FULL
     from cms.db import Participation, Task
     from cms.db.user import training_tags
     from cms.server.contest.handlers.training_contest import publish_problem
@@ -355,6 +365,10 @@ def practice(session, users, tasks, now):
         if not created:
             continue
         task = session.query(Task).filter_by(name=name).one()
+        if code == "acqua":
+            task.feedback_level = FEEDBACK_LEVEL_FULL
+            task.active_dataset.score_type = "GroupMin"
+            task.active_dataset.score_type_parameters = [[25, 5] for _ in range(4)]
         session.execute(training_tags.insert(), [{"task_id": task.id, "tag": t} for t in tags])
         for n, user in enumerate(users):
             # Increasingly challenging tasks attract fewer full solves.

@@ -25,6 +25,7 @@ from cms.server.contest.handlers.main import LoginHandler, RegistrationHandler, 
 from cms.server.contest.handlers.portal_account import PORTAL_ACCOUNT_HANDLERS, PORTAL_COOKIE
 from cms.server.contest.handlers.portal_archive import PORTAL_ARCHIVE_HANDLERS
 from cms.server.contest.handlers.training_contest import TRAINING_CONTEST, TRAINING_CONTEST_HANDLERS
+from cms.server.contest.standings import Standing, Standings
 from cmscommon.constants import SCORE_MODE_MAX
 from cmscommon.crypto import build_password, validate_password
 from cmstestsuite.unit_tests.databasemixin import DatabaseMixin
@@ -124,6 +125,28 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         direct_login()
         self.assertEqual(self.native_get("/round/api/task_list").status_code, 200)
 
+    def test_overview_points_follow_username_when_positions_tie(self):
+        contest = self.add_contest(name="round")
+        alice = self.add_user(username="alice", password=build_password("My-pw-123"))
+        self.add_participation(contest=contest, user=alice)
+        self.session.commit()
+        self.post("login", **self.credentials)
+        self.assertTrue(self.post("enter", contest="round")["entered"])
+        board = Standings(["one", "two"], [
+            Standing("ada", [40, 60], 100, 1),
+            Standing("alice", [75, 25], 100, 1),
+        ], {"ada": 1, "alice": 1})
+        service = self.client.application.service
+        service.standings_cache = Mock()
+        service.standings_cache.get.return_value = board
+        service.jinja2_environment.get_template.return_value.render.return_value = "<table></table>"
+        with patch.object(config.contest_web_server, "ranking_mode", "public"):
+            result = self.native_get("/round/ranking/status?view=preview").json
+            self.assertEqual(result["rank"], 1)
+            self.assertEqual(result["total"], "100")
+            self.assertEqual(result["points"]["two"], {"value": 25, "label": "25"})
+            self.assertNotIn("points", self.native_get("/round/ranking/status").json)
+
     def staff_login(self):
         self.add_user(username="staff", password=build_password("StaffPass"))
         self.session.commit()
@@ -198,16 +221,23 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
     def test_training_permissions_and_submission(self):
         source, clone = self.publish_sample()
         name = clone.name
+        # First publication enrolls all existing accounts, including staff.
+        original_accounts = {user.id for user in self.session.query(User)}
+        self.assertEqual({p.user_id for p in clone.contest.participations}, original_accounts)
         self.post("logout")
         self.post("train", 401, task=name)
         path = "/" + TRAINING_CONTEST
         self.assertEqual(self.native_get(path + "/api/task_list").status_code, 403)
-        self.register()
+        account = self.register()["user"]
+        self.session.expire_all()
+        self.assertEqual({p.user_id for p in clone.contest.participations},
+                         original_accounts | {account["id"]})
         self.post("train", 404, task=source.name)
         self.post("join", 404, contest=TRAINING_CONTEST)
         for _ in range(2):
             self.assertTrue(self.post("train", task=name)["entered"])
-        self.assertEqual(len(clone.contest.participations), 1)
+        self.session.expire_all()
+        self.assertEqual(len(clone.contest.participations), len(original_accounts) + 1)
         tasks = self.native_get(path + "/api/task_list").json["tasks"]
         self.assertEqual([task["name"] for task in tasks], [name])
         self.assertEqual(tasks[0]["max_public_score"], 100)

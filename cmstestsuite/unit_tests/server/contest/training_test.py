@@ -11,12 +11,13 @@ from sqlalchemy import event
 from werkzeug.test import Client
 
 from cms import config
-from cms.db import engine
+from cms.db import Participation, engine
 from cms.db.user import training_problems, training_tags
 from cms.locale import DEFAULT_TRANSLATION
 from cms.server.contest.handlers.portal_account import PORTAL_ACCOUNT_HANDLERS
 from cms.server.contest.handlers.training import TRAINING_HANDLERS, difficulty, training_data
 from cms.server.contest.handlers.training_contest import TRAINING_CONTEST
+from cms.server.contest.server import sync_portal_accounts
 from cms.server.contest.standings import StandingsCache
 from cmscommon.crypto import build_password
 from cmstestsuite.unit_tests.databasemixin import DatabaseMixin
@@ -82,17 +83,19 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.session.flush()
         data = training_data(self.session, bea.user, self.now)
         problem, = data["problems"]
+        self.assertEqual(problem["participantCount"], 4)
         self.assertEqual(problem["solvedCount"], 2)
         self.assertEqual(problem["attemptedCount"], 3)
         self.assertEqual(problem["maxScore"], 50)
         self.assertEqual(problem["score"], 25)
         self.assertFalse(problem["solved"])
-        self.assertEqual(problem["difficulty"], 5)
-        self.assertEqual(problem["points"], 500)
-        self.assertEqual(problem["earned"], 250)
+        self.assertEqual(problem["difficulty"], 6)
+        self.assertEqual(problem["points"], 600)
+        self.assertEqual(problem["earned"], 300)
         self.assertEqual([(row["rank"], row["username"], row["points"])
                           for row in data["ranking"]],
-                         [(1, "ada", 500), (1, "cam", 500), (3, "bea", 250)])
+                         [(1, "ada", 600), (1, "cam", 600), (3, "bea", 300),
+                          (4, "pending", 0)])
         self.assertEqual(data["ranking"][0]["badges"], ["Primo AC"])
         self.assertEqual(data["me"]["tier"], "Novizio")
         self.assertFalse(data["canTag"])
@@ -101,9 +104,45 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.submit(bea, task, 50)
         self.session.flush()
         updated = training_data(self.session, bea.user, self.now)
-        self.assertEqual(updated["problems"][0]["difficulty"], 3)
-        self.assertEqual(updated["me"]["points"], 300)
+        self.assertEqual(updated["problems"][0]["difficulty"], 4)
+        self.assertEqual(updated["me"]["points"], 400)
         self.assertTrue(updated["problems"][0]["solved"])
+
+    def test_imported_accounts_and_repeated_backfill(self):
+        task = self.problem()
+        self.submit(self.participant("solver"), task, 50)
+        hidden = self.participant("ghost", hidden=True, unrestricted=True)
+        self.submit(hidden, task, 50)
+        ada = self.add_user(username="ada")
+        self.add_user(username="bea")
+        self.session.commit()
+        # Imports are counted even before the next background reconciliation.
+        data = training_data(self.session, ada, self.now)
+        self.assertEqual(data["participantCount"], 3)
+        problem, = data["problems"]
+        self.assertEqual(problem["attemptedCount"], 1)
+        self.assertEqual(problem["solvedCount"], 1)
+        self.assertEqual(problem["difficulty"], difficulty(3, 1))
+        self.assertEqual([(r["username"], r["rank"]) for r in data["ranking"]],
+                         [("solver", 1), ("ada", 2), ("bea", 2)])
+        self.assertEqual(data["me"]["attempted"], 0)
+        self.assertIsNone(problem["score"])
+        sync_portal_accounts()
+        sync_portal_accounts()
+        self.session.expire_all()
+        self.assertEqual(self.session.query(Participation).count(), 4)
+        self.assertTrue(hidden.hidden)
+        self.assertTrue(hidden.unrestricted)
+        self.assertEqual(ada.participations[0].group, self.contest.main_group)
+        self.assertEqual(training_data(self.session, ada, self.now), data)
+
+    def test_no_training_contest_no_roster(self):
+        self.contest.name = "competition"
+        self.add_user(username="local")
+        self.session.commit()
+        sync_portal_accounts()
+        self.assertEqual(self.session.query(Participation).count(), 0)
+        self.assertEqual(training_data(self.session, None, self.now)["ranking"], [])
 
     def test_limits_and_database_queries(self):
         self.assertEqual(difficulty(0, 0), 6)
@@ -122,7 +161,7 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
             data = training_data(self.session, None, self.now)
         finally:
             event.remove(engine, "before_cursor_execute", capture)
-        self.assertLessEqual(len(queries), 5)
+        self.assertLessEqual(len(queries), 6)  # Includes one roster query.
         self.assertIsNone(data["me"])
         self.assertEqual(data["ranking"][0]["points"], 5000)
         self.assertEqual(data["ranking"][0]["contestPoints"], 0)
@@ -204,7 +243,7 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.assertFalse(data["canTag"])
         self.assertEqual(data["me"]["tier"], "Novizio")
         self.assertEqual(data["me"]["contestPoints"], 0)
-        self.assertEqual(data["me"]["points"], 1500)
+        self.assertEqual(data["me"]["points"], 1800)
         post("tags", 403, **fields, points="99999", contestPoints="99999", admin="true")
         post("login", username="ada", password="Test-123")
         data = client.get(prefix + "training").json
@@ -212,7 +251,7 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         self.assertEqual(data["me"]["tier"], "Esperto")
         self.assertEqual(data["me"]["contestPoints"], 1500)
         self.assertEqual(data["me"]["points"], 0)
-        self.assertIsNone(data["me"]["rank"])
+        self.assertEqual(data["me"]["rank"], 2)
         self.assertEqual(data["sources"], [])
         for _ in range(2):
             self.assertEqual(post("tags", **fields)["tags"], ["ricerca binaria"])
@@ -223,7 +262,7 @@ class TestTraining(DatabaseMixin, unittest.TestCase):
         data = client.get(prefix + "training").json
         self.assertTrue(data["admin"])
         self.assertTrue(data["canTag"])
-        self.assertIsNone(data["me"]["rank"])
+        self.assertEqual(data["me"]["rank"], 2)
         self.assertEqual({item["id"] for item in data["sources"]}, {source.id, other.id})
         fields["action"] = "remove"
         self.assertEqual(post("tags", **fields)["tags"], [])

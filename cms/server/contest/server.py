@@ -40,9 +40,13 @@
 from datetime import datetime
 import logging
 
+from sqlalchemy import func, inspect
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.middleware.shared_data import SharedDataMiddleware
 
 from cms import ConfigError, ServiceCoord, config
+from cms.db import SessionGen
+from cms.db.user import training_problems, training_tags, user_avatars, user_profiles
 from cms.io import WebService
 from cms.locale import get_translations
 from cms.server.contest.jinja2_toolbox import CWS_ENVIRONMENT
@@ -54,13 +58,33 @@ from .handlers.main import MainHandler
 from .handlers.portal_account import PORTAL_ACCOUNT_HANDLERS
 from .handlers.portal_archive import PORTAL_ARCHIVE_HANDLERS
 from .handlers.training import TRAINING_HANDLERS
-from .handlers.training_contest import TRAINING_CONTEST_HANDLERS
+from .handlers.training_contest import TRAINING_CONTEST_HANDLERS, enroll_training_users
 
 
 logger = logging.getLogger(__name__)
 
 
 SECONDS_IN_A_YEAR = 365 * 24 * 60 * 60
+
+
+def sync_portal_accounts():
+    """Upgrade existing multi-contest installations and reconcile CMS imports."""
+    try:
+        with SessionGen() as session:
+            # Serialize schema checks across CWS shards and first publication.
+            session.query(func.pg_advisory_xact_lock(func.hashtext("cms.magicp_training"))).scalar()
+            connection = session.connection()
+            tables = set(inspect(connection).get_table_names())
+            if not {"users", "tasks", "contests", "participations"} <= tables:
+                # The service can start before cmsInitDB finishes.
+                return
+            for table in (user_avatars, user_profiles, training_problems, training_tags):
+                if table.name not in tables:
+                    table.create(bind=connection, checkfirst=True)
+            enroll_training_users(session)
+            session.commit()
+    except SQLAlchemyError:
+        logger.exception("Could not synchronize MagiCP accounts. Will retry on shard 0.")
 
 
 class ContestWebServer(WebService):
@@ -118,6 +142,13 @@ class ContestWebServer(WebService):
             fallback_mimetype="application/octet-stream")
 
         self.jinja2_environment = CWS_ENVIRONMENT
+
+        if self.contest_id is None:
+            sync_portal_accounts()
+            if shard == 0:
+                # Portal signups are enrolled in their creation transaction.
+                # The recurring pass covers accounts added by admin tools.
+                self.add_timeout(sync_portal_accounts, None, 300)
 
         # This is a dictionary (indexed by username) of pending
         # notification. Things like "Yay, your submission went

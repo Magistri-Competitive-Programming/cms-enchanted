@@ -148,6 +148,18 @@ CREATE TABLE user_avatars (
     image bytea NOT NULL
 );
 
+-- Public fields are optional and kept apart from registration data.
+CREATE TABLE user_profiles (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    bio varchar(500),
+    github varchar(50),
+    instagram varchar(50),
+    olinfo varchar(50),
+    youtube varchar(50),
+    codeforces varchar(50),
+    discord varchar(50)
+);
+
 -- MagiCP practice copies survive removal of their original contest tasks.
 CREATE TABLE training_problems (
     task_id integer PRIMARY KEY REFERENCES tasks(id) ON UPDATE CASCADE ON DELETE CASCADE,

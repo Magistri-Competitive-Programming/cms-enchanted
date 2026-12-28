@@ -13,6 +13,10 @@
     let version = 0;
     let pendingJoin;
     const paths = {
+        eye: '<path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/>',
+        hidden: '<path d="m3 3 18 18M9 5q7-2 13 7l-3 4m-3 2Q9 21 2 12l3-4m5 2a3 3 0 0 0 4 4"/>',
+        edit: '<path d="m4 16 13-13 4 4L8 20l-5 1ZM14 6l4 4"/>',
+        lock: '<rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 1 1 10 0v3m-5 4v3"/>',
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
         moon: '<path d="M20.5 14a9 9 0 0 1-10.6-10.6A9 9 0 1 0 20.5 14Z"/>',
         menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
@@ -332,7 +336,8 @@
                     <th scope="row"><button class="identity" data-player="${esc(row.username)}" title="Dettaglio punteggi">${avatar(row)}<span>${esc(row.username)}${me ? " (tu)" : ""} ${adminBadge(row)}</span></button></th>
                     <td class="points">${score(row.total)}${preview ? " <small>pt</small>" : ""}</td>
                     ${general ? training.cells(board.id, row, score) : ""}
-                    ${preview ? "" : row.scores.map(value => `<td>${score(value)}</td>`).join("")}
+                    ${preview ? "" : row.scores.map((value, i) =>
+                        `<td><span class="race-result ${value > 0 ? value === board.best[i] ? "best" : "partial" : ""}">${score(value)}</span></td>`).join("")}
                 </tr>`;
             }).join("")}</tbody>
         </table></div>`;
@@ -424,6 +429,8 @@
         function details(user) {
             if (board.data) training.player(board.data, user);
             else showBreakdown(board, user);
+            modal.insertAdjacentHTML("beforeend", `<a class="btn profile-link" href="#/profilo/${encodeURIComponent(user.username)}">
+                ${icon("user")}Vedi profilo pubblico ${icon("arrow")}</a>`);
         }
 
         target.onclick = event => {
@@ -581,15 +588,16 @@
         }
         const entries = catalog.contests.filter(c => c.registered);
         page("Il mio profilo", "", `<div class="panel profile">
-            <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}</button>
+            <div class="account-cover" aria-hidden="true"></div>
+            <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}<span class="portrait-edit">${icon("edit", 15)}</span></button>
             <div class="personal"><h2>${esc(user.username)} ${adminBadge(user)}</h2>
                 <p>${esc(user.firstName)} ${esc(user.lastName)}</p>
                 ${user.email ? `<p>${esc(user.email)}</p>` : ""}
             </div>
             <div class="buttons">
-                <button class="btn" data-action="avatar">Foto profilo</button>
-                <button class="btn" data-action="profile">Modifica dati</button>
-                <button class="btn" data-action="password">Cambia password</button>
+                <a class="btn primary" href="#/profilo/${encodeURIComponent(user.username)}">${icon("user")}Profilo pubblico</a>
+                <button class="btn" data-action="profile">${icon("edit", 16)}Modifica profilo</button>
+                <button class="btn" data-action="password">${icon("lock", 16)}Password</button>
                 <button class="text-btn" data-action="logout">${icon("logout")}Esci</button>
             </div>
         </div>
@@ -601,8 +609,12 @@
     }
 
     function field(name, label, type, value, autocomplete, attrs = "") {
-        return `<label>${label}<input type="${type}" name="${name}" value="${esc(value)}"
-            autocomplete="${autocomplete}" ${attrs}></label>`;
+        const input = `<input id="field-${name}" type="${type}" name="${name}" value="${esc(value)}"
+            autocomplete="${autocomplete}" ${attrs}>`;
+        if (type !== "password") return `<label>${label}${input}</label>`;
+        return `<div class="secret-field"><label for="field-${name}">${label}</label>
+            <div>${input}<button type="button" class="reveal" aria-label="Mostra password"
+                aria-controls="field-${name}">${icon("eye", 19)}</button></div></div>`;
     }
 
     function openForm(action, contest) {
@@ -624,8 +636,8 @@
         const forms = {
             login: ["Accedi a MagiCP", `${username}${field("password", "Password", "password", "", "current-password", "required")}`, "Accedi"],
             register: ["Crea il tuo account", `${username}${names}${newPassword}
-                <p>Il nome utente e la foto sono visibili nelle classifiche pubblicate.</p>`, "Registrati"],
-            profile: ["Modifica dati", names, "Salva modifiche"],
+                <p>Sei iscritto automaticamente al training. Username, foto e risultati sono pubblici.</p>`, "Registrati"],
+            profile: ["Modifica profilo", `${names}${profiles.fields(user)}`, "Salva modifiche"],
             password: ["Cambia password", field("currentPassword", "Password attuale", "password", "",
                 "current-password", "required") + newPassword, "Aggiorna password"],
             avatar: ["Foto profilo", `<div class="portrait">${user ? avatar(user) : ""}</div>
@@ -641,17 +653,22 @@
                 ${field("username", "Nome utente del partecipante", "text", "", "off", "required maxlength=50")}${enrollment}`, "Iscrivi partecipante"],
         };
         const [title, fields, submit] = forms[action];
+        const auth = signup || action === "login";
         modal.innerHTML = `${closeButton}
+            ${auth ? `<div class="auth-cover" aria-hidden="true"><span>Magi<b>CP</b></span></div>` : ""}
             <h2 id="modal-title">${title}</h2>
+            ${auth ? `<p class="auth-text">${signup ? "Partecipa alle gare e inizia ad allenarti." :
+                "Ritrova le tue gare, gli invii e i progressi."}</p>` : ""}
             <form method="post" data-endpoint="${action}">
                 ${fields}<p class="error" role="alert" hidden></p>
-                <button class="btn primary" type="submit">${submit}</button>
+                <button class="btn primary" type="submit">${submit}${icon(auth ? "arrow" : "check")}</button>
                 ${action === "avatar" && user?.avatar ? '<button class="text-btn" type="submit" name="remove" formnovalidate>Rimuovi foto</button>' : ""}
             </form>
             ${signup ? '<button class="link" data-action="login">Hai già un account? Accedi</button>' : ""}
             ${action === "login" && catalog.registrationEnabled ? '<button class="link" data-action="register">Crea un account</button>' : ""}`;
         if (!modal.open) modal.showModal();
-        $("form input:not([type=hidden]), form select, form button", modal)?.focus();
+        modal.scrollTop = 0;
+        $("form input:not([type=hidden]), form select, form button", modal)?.focus({preventScroll: true});
     }
 
     let previewUrl;
@@ -679,6 +696,15 @@
         portrait.innerHTML = `<span class="avatar"><img src="${previewUrl}" alt="Anteprima"></span>`;
     };
     modal.onclick = event => {
+        const reveal = event.target.closest(".reveal");
+        if (reveal) {
+            const input = reveal.previousElementSibling;
+            const show = input.type === "password";
+            input.type = show ? "text" : "password";
+            reveal.setAttribute("aria-label", show ? "Nascondi password" : "Mostra password");
+            reveal.innerHTML = icon(show ? "hidden" : "eye", 19);
+            return;
+        }
         const button = event.target.closest("[data-preset]");
         if (!button) return;
         clearImage();
@@ -772,7 +798,10 @@
             case "training":
             case "pubblica":
             case "rank": training.render(name, id); break;
-            case "profilo": profile(); break;
+            case "profilo":
+                if (id) profiles.render(id);
+                else profile();
+                break;
             case "guida": guide(); break;
             default: missing();
         }
@@ -845,6 +874,10 @@
     const training = createTraining({
         $, content, modal, page, closeButton, esc, request, avatar, adminBadge, searchField,
         select, icon, empty, failure, toast, loadCatalog, draw, openForm, currentUser: () => catalog.user
+    });
+    const profiles = createProfiles({
+        content, esc, request, avatar, adminBadge, icon, failure,
+        currentUser: () => catalog.user, tier: training.tier
     });
     $(".theme").innerHTML = icon("sun", 21) + icon("moon", 20);
     $(".menu").innerHTML = icon("menu", 22) + icon("close", 22);

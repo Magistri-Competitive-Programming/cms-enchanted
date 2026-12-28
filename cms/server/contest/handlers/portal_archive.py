@@ -294,19 +294,27 @@ class PortalStandingsHandler(BaseHandler):
 def competition_totals(session: Session, now: datetime, cache: StandingsCache
                        ) -> tuple[dict[str, float], dict[str, int], int]:
     """Share one definition of contest points across rankings and privileges."""
+    points, events, precision, _ = competition_results(session, now, cache)
+    return points, events, precision
+
+
+def competition_results(session: Session, now: datetime, cache: StandingsCache,
+                        username: str | None = None
+                        ) -> tuple[dict[str, float], dict[str, int], int, list[dict]]:
+    """Optionally collect one user's public history in the same ranking pass."""
     mode = archive_mode()
     if mode == "disabled":
-        return {}, {}, 0
+        return {}, {}, 0, []
 
     totals = contest_totals(session)
     contests = (session.query(Contest)
                 .join(Contest.main_group)
                 .join(totals, totals.c.contest_id == Contest.id)
                 .filter(Contest.name != TRAINING_CONTEST, totals.c.deadline < now)
-                .options(selectinload(Contest.tasks).load_only(
+                .options(contains_eager(Contest.main_group), selectinload(Contest.tasks).load_only(
                     Task.name, Task.score_mode, Task.score_precision)).all())
     if not contests:
-        return {}, {}, 0
+        return {}, {}, 0, []
 
     # Check all rosters in one query so hidden participants immediately
     # lose their contribution even if the corresponding board is cached.
@@ -315,13 +323,14 @@ def competition_totals(session: Session, now: datetime, cache: StandingsCache
                     .join(Participation.user)
                     .filter(Participation.contest_id.in_([c.id for c in contests]),
                             ~Participation.hidden))
-    for contest_id, username in participants:
-        visible[contest_id].add(username)
+    for contest_id, name in participants:
+        visible[contest_id].add(name)
 
     # Sum each rounded CMS score exactly. Keeping only the running totals
     # avoids building a dense user-by-contest matrix for sparse attendance.
     scores = defaultdict(Decimal)
     events = defaultdict(int)
+    history = []
     for contest in contests:
         board = cache.get(contest, public=mode == "public")
         if board.positions.keys() != visible[contest.id]:
@@ -329,9 +338,16 @@ def competition_totals(session: Session, now: datetime, cache: StandingsCache
         for row in board.rows:
             scores[row.username] += Decimal(str(row.total))
             events[row.username] += 1
+            if row.username == username:
+                history.append({
+                    "id": contest.id, "title": contest.description or contest.name,
+                    "date": contest.main_group.start.isoformat() + "Z",
+                    "participants": len(board.rows), "rank": row.rank, "points": row.total,
+                })
 
     precision = max(contest.score_precision for contest in contests)
-    return {name: float(score) for name, score in scores.items()}, events, precision
+    history.sort(key=lambda result: (result["date"], result["id"]), reverse=True)
+    return {name: float(score) for name, score in scores.items()}, events, precision, history
 
 
 class PortalCompetitionsHandler(BaseHandler):

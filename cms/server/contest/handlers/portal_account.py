@@ -16,11 +16,12 @@ from io import BytesIO
 from PIL import Image, ImageOps
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import load_only
 from tornado.web import HTTPError
 
 from cms import config
 from cms.db import Contest, Participation, Team, User
-from cms.db.user import user_avatars
+from cms.db.user import PROFILE_SOCIALS, user_avatars, user_profiles
 from cms.server.contest.authentication import (
     authenticate_request, login_cookie, password_proof, registration_open,
     set_login_cookie,
@@ -77,15 +78,28 @@ def is_portal_admin(user: User | None) -> bool:
     return user is not None and user.username in config.contest_web_server.portal_admins
 
 
+def public_fields(handler: BaseHandler, user: User) -> dict:
+    record = (handler.sql_session.query(user_profiles)
+              .filter(user_profiles.c.user_id == user.id).one_or_none())
+    return {
+        "username": user.username,
+        "admin": is_portal_admin(user),
+        "avatar": avatar_url(handler, user),
+        "bio": (record.bio or "") if record else "",
+        "socials": {name: getattr(record, name) for name in PROFILE_SOCIALS
+                    if record and getattr(record, name)},
+    }
+
+
 def account_data(handler: BaseHandler, user: User | None) -> dict | None:
     """Private fields for the account owner only."""
     if user is None:
         return None
     return {
-        "id": user.id, "username": user.username,
-        "admin": is_portal_admin(user),
+        **public_fields(handler, user),
+        "id": user.id,
         "firstName": user.first_name, "lastName": user.last_name,
-        "email": user.email or "", "avatar": avatar_url(handler, user),
+        "email": user.email or "",
     }
 
 
@@ -220,6 +234,8 @@ class AccountLoginHandler(AccountHandler):
 
 class AccountRegisterHandler(AccountHandler):
     def post(self):
+        from .training_contest import enroll_training_users
+
         if not config.contest_web_server.portal_registration:
             raise AccountError(403, "La creazione di nuovi account è disabilitata.")
         username = self.get_body_argument("username", "")
@@ -231,6 +247,8 @@ class AccountRegisterHandler(AccountHandler):
         user = User(username=username, password=self.new_password(), **fields)
         self.sql_session.add(user)
         try:
+            self.sql_session.flush()
+            enroll_training_users(self.sql_session, user.id)
             self.sql_session.commit()
         except IntegrityError:
             self.sql_session.rollback()
@@ -246,12 +264,56 @@ class AccountLogoutHandler(AccountHandler):
 
 
 class ProfileHandler(AccountHandler):
+    def public_changes(self) -> dict:
+        # Older clients omit public fields. Only overwrite explicitly sent ones.
+        changes = {}
+        bio = self.get_body_argument("bio", None)
+        if bio is not None:
+            bio = bio.replace("\r\n", "\n").replace("\r", "\n")
+            if len(bio) > 500:
+                raise AccountError(400, "La bio può contenere al massimo 500 caratteri.")
+            changes["bio"] = bio or None
+        for name in PROFILE_SOCIALS:
+            handle = self.get_body_argument(name, None)
+            if handle is None:
+                continue
+            if handle:
+                handle = handle.removeprefix("@")
+                if not re.fullmatch(r"[\w.-]{1,50}", handle) or handle in (".", ".."):
+                    raise AccountError(400, f"Inserisci solo lo username {name}, "
+                                       "senza link o spazi, massimo 50 caratteri.")
+            changes[name] = handle or None
+        return changes
+
     def post(self):
         user = self.require_user()
+        changes = self.public_changes()
         for field, value in self.profile_fields().items():
             setattr(user, field, value)
+        if changes:
+            statement = insert(user_profiles).values(user_id=user.id, **changes)
+            self.sql_session.execute(statement.on_conflict_do_update(
+                index_elements=[user_profiles.c.user_id], set_=changes))
         self.sql_session.commit()
         self.write({"user": account_data(self, user)})
+
+
+class PublicProfileHandler(AccountHandler):
+    def get(self, username: str):
+        from .portal_profile import on_live_board, profile_statistics
+
+        user = (self.sql_session.query(User).options(load_only(User.username))
+                .filter_by(username=username).one_or_none())
+        if user is None:
+            raise AccountError(404, "Profilo non disponibile.")
+        fields = public_fields(self, user)
+        stats = profile_statistics(self.sql_session, user, self.timestamp, self.service.standings_cache)
+        # Don't reveal the identity of a hidden member in a private installation.
+        if (stats["competitions"]["rank"] is None and stats["training"]["rank"] is None
+                and not (fields["bio"] or fields["socials"]) and portal_user(self) != user
+                and not on_live_board(self.sql_session, user, self.timestamp)):
+            raise AccountError(404, "Profilo non disponibile.")
+        self.write({**fields, **stats})
 
 
 class PasswordHandler(AccountHandler):
@@ -379,6 +441,7 @@ PORTAL_ACCOUNT_HANDLERS = [
     (r"/magicp/portal/register", AccountRegisterHandler),
     (r"/magicp/portal/logout", AccountLogoutHandler),
     (r"/magicp/portal/profile", ProfileHandler),
+    (r"/magicp/portal/profile/([A-Za-z0-9_-]+)", PublicProfileHandler),
     (r"/magicp/portal/password", PasswordHandler),
     (r"/magicp/portal/avatar", AvatarHandler),
     (r"/" + AVATAR_PATH + r"([a-f0-9]{32})", AvatarImageHandler),

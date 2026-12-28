@@ -109,6 +109,23 @@ td .award { padding: .25rem; margin-left: .15rem; }
 }
 .task-heading { padding-block: .9rem; font-size: .8rem; }
 .task-value, .task-heading span:last-child { text-align: right; }
+.task-value, .practice-result, .race-result { --result: var(--muted); }
+.task-value.complete, .practice-result.complete, .race-result.best { --result: var(--live); }
+.task-value.partial, .practice-result.partial, .race-result.partial { --result: var(--gold); }
+.task-value.zero, .practice-result.zero { --result: var(--warning); }
+.task-value .points, .task-value small, .practice-result dd, .race-result { color: var(--result); }
+.race-result {
+    display: inline-block; font-weight: 800; border-radius: .5rem; min-width: 3.5rem;
+    padding: .26rem .55rem; text-align: center; background: color-mix(in srgb, currentColor 8%, transparent);
+}
+:is(.task-value, .practice-result) progress {
+    display: block; width: min(100%, 8rem); height: 5px; appearance: none; border: 0;
+    background: var(--border); border-radius: 5px; margin-top: .45rem; color: var(--result);
+}
+.task-value progress { margin-left: auto; }
+:is(.task-value, .practice-result) progress::-webkit-progress-bar { background: var(--border); border-radius: inherit; }
+:is(.task-value, .practice-result) progress::-webkit-progress-value { background: var(--result); border-radius: inherit; }
+:is(.task-value, .practice-result) progress::-moz-progress-bar { background: var(--result); border-radius: inherit; }
 .task-row small { display: block; margin-top: .28rem; font-size: .8rem; }
 .task-row h3 { font-size: 1.08rem; color: var(--ink); }
 .task-row .chips { margin: .5rem 0 0; }

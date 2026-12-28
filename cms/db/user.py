@@ -217,6 +217,17 @@ user_avatars = Table(
 )
 
 
+# Public profile fields are opt-in and separate from private CMS identity data.
+PROFILE_SOCIALS = ("github", "instagram", "olinfo", "youtube", "codeforces", "discord")
+user_profiles = Table(
+    "user_profiles", metadata,
+    Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",
+                                         ondelete="CASCADE"), primary_key=True),
+    Column("bio", Unicode(500)),
+    *(Column(name, Unicode(50)) for name in PROFILE_SOCIALS),
+)
+
+
 # The clone and its results live independently of the original contest.
 # A source can be copied only once. Deleting the source preserves the clone.
 training_problems = Table(

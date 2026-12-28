@@ -54,15 +54,19 @@ try {
         $archive = Invoke-RestMethod "$url/magicp/portal/standings/2"
         $competitions = Invoke-RestMethod "$url/magicp/portal/competitions"
         $trainingLeader = $training.ranking[0]
+        $profile = Invoke-RestMethod "$url/magicp/portal/profile/$($trainingLeader.username)"
         $entrant = $competitions.rows | Where-Object username -CEQ $trainingLeader.username
         if ($catalog.contests.Count -ne 6 -or $training.problems.Count -ne 12 -or
             $competitions.count -ne 42 -or $competitions.tasks.Count -ne 0 -or
             $entrant.scores.Count -ne 0 -or $entrant.events -ne 4 -or
             $entrant.tier -ne $trainingLeader.tier -or $entrant.total -ne $trainingLeader.contestPoints -or
-            $archive.rows.Count -ne 42 -or $training.ranking.Count -eq 0) {
+            $archive.rows.Count -ne 42 -or $training.ranking.Count -ne 42 -or
+            $training.participantCount -ne 42 -or $profile.training.participants -ne 42 -or
+            $profile.training.points -ne $trainingLeader.points -or $profile.history.Count -ne 4 -or
+            $profile.competitions.points -ne $entrant.total) {
             throw 'Dati demo incompleti.'
         }
-        Write-Host 'Verifica HTTP completata per gare, training e classifiche.'
+        Write-Host 'Verifica HTTP completata per gare, training, classifiche e profili.'
     } else {
         Write-Host "Demo MagiCP attiva su $url/ con dati fittizi, senza worker di valutazione."
     }

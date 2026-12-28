@@ -37,7 +37,8 @@ var TASK_LANGUAGES = {
 };
 
 $(document).on("click", ".submission_list tbody tr td.status button.details", function (event) {
-    var submission_id = $(this).parent().parent().attr("data-submission");
+    var row = this.closest("tr");
+    var submission_id = row.dataset.submission;
     var modal = $("#submission_detail");
     var modal_body = modal.children(".modal-body");
     modal_body.html('<div class="loading"><img src="{{ static_url("static", "loading.gif") }}"/>{% trans %}loading...{% endtrans %}</div>');
@@ -46,21 +47,7 @@ $(document).on("click", ".submission_list tbody tr td.status button.details", fu
             $(this).html("{% trans %}Error loading details, please refresh the page.{% endtrans %}");
             return;
         }
-        $(".score_details .subtask .subtask-head").each(function () {
-            $(this).prepend("<i class=\"icon-chevron-right\"></i>");
-        });
-        $(".score_details .subtask .subtask-head").click(function () {
-            $(this).parent().toggleClass("open");
-            if ($(this).parent().hasClass("open")) {
-                $(this).children("i").removeClass("icon-chevron-right").addClass("icon-chevron-down");
-            } else {
-                $(this).children("i").removeClass("icon-chevron-down").addClass("icon-chevron-right");
-            }
-        });
-        $(".score_details table.testcase-list").addClass("table table-bordered table-striped");
-        $(".score_details table.testcase-list tbody tr:not(.undefined) td.outcome").each(function () {
-            $(this).html("<span class=\"outcome\">" + $(this).text() + "</span>");
-        });
+        MagiWorkspace.details(this, row);
     });
     modal.modal("show");
 });
@@ -99,9 +86,9 @@ update_score = function(score_elem, task_score_elem,
         max_score) {
     // Submission row.
     if (score !== undefined) {
-        score_elem.addClass(get_score_class(score, max_score));
+        score_elem.removeClass("score_0 score_0_100 score_100").addClass(get_score_class(score, max_score));
         score_elem.removeClass("undefined");
-        score_elem.text(score_message);
+        score_elem.empty().append($("<span>", {"class": "points-chip", text: score_message}));
     }
 
     // Task score.
@@ -115,12 +102,15 @@ update_score = function(score_elem, task_score_elem,
     task_score_elem.removeClass("score_0");
     task_score_elem.removeClass("score_0_100");
     task_score_elem.removeClass("score_100");
-    task_score_elem.addClass(get_score_class(task_score, max_score));
+    task_score_elem.removeClass("untried").addClass(get_score_class(task_score, max_score));
+    task_score_elem.attr("data-value", task_score);
+    if (task_score_elem.length) MagiWorkspace.meter(task_score_elem[0]);
 };
 
 update_scores = function (submission_id, data) {
     var row = $(".submission_list tbody tr[data-submission=\"" + submission_id + "\"]");
     row.attr("data-status", data["status"]);
+    row.toggleClass("failed", data.status == {{ SubmissionResult.COMPILATION_FAILED }});
     row.children("td.status").text(data["status_text"]);
     var terminal_status = is_status_terminal(data["status"]);
     if (!terminal_status) {
@@ -166,8 +156,10 @@ schedule_update_scores = function (submission_id) {
     setTimeout(function () {
         $.get(utils.contest_url("tasks", {{ task.name|tojson }}, "submissions", submission_id), function (data) {
             update_scores(submission_id, data);
+        }).fail(function (xhr) {
+            if (xhr.status === 0 || xhr.status >= 500) schedule_update_scores(submission_id);
         });
-    }, schedule_update_scores.delays[submission_id]);
+    }, Math.min(15000, schedule_update_scores.delays[submission_id]));
 };
 
 $(document).ready(function () {
@@ -185,20 +177,20 @@ $(document).ready(function () {
 
 <div class="span9 task_submissions{% if page == 'task_description' %} task_description{% endif %}">
 
-<div class="page-header task-header">
-    <span class="task-code">{{ "Training" if is_training else task.name }}</span>
+<header class="page-header task-header">
+    <div class="task-intro">
+    <span class="task-code" data-glyph="{{ 'code' if is_training else 'award' }}">{{ "Training" if is_training else task.name }}</span>
     <h1>{{ task.title }}</h1>
     <div class="task-limits">
         {% if task.active_dataset.time_limit is not none %}
-        <span>{{ task.active_dataset.time_limit|format_duration(length="long") }}</span>
+        <span data-glyph="clock">{{ task.active_dataset.time_limit|format_decimal }} s</span>
         {% endif %}
         {% if task.active_dataset.memory_limit is not none %}
-        <span>{{ task.active_dataset.memory_limit|format_size }}</span>
+        <span data-glyph="memory">{{ task.active_dataset.memory_limit|format_size }}</span>
         {% endif %}
-        <span>{{ score_type.max_score|format_decimal }} pt</span>
+        {% if score_type is defined %}<span data-glyph="award">{{ score_type.max_score|format_decimal }} pt</span>{% endif %}
     </div>
-    {% block task_links %}{% endblock %}
-</div>
+    </div>
 
 {% if score_type is defined %}
     {% set two_task_scores = score_type.max_public_score > 0
@@ -207,8 +199,8 @@ $(document).ready(function () {
 
     {% if score_type.max_public_score > 0 %}
         {# Show the public score (alone, if everything is public or tokens are disabled, or together with the tokened score). #}
-    <div id="task_score_public"
-         class="{{ "span6" if two_task_scores else "span12" }} well well-small task_score {{ get_score_class(public_score, score_type.max_public_score) }}">
+    <div id="task_score_public" data-value="{{ public_score }}" data-max="{{ score_type.max_public_score }}"
+         class="{{ "span6" if two_task_scores else "span12" }} well well-small task_score {{ "untried" if not submissions else "" }} {{ get_score_class(public_score, score_type.max_public_score) }}">
         <span>
         {% if score_type.max_public_score == score_type.max_score %}
             {% trans %}Score:{% endtrans %}
@@ -228,7 +220,7 @@ $(document).ready(function () {
 
     {% if score_type.max_public_score < score_type.max_score %}
         {# Show the tokened score (alone if everything is non-public, or together with the public score). #}
-    <div id="task_score_tokened"
+    <div id="task_score_tokened" {% if can_use_tokens %}data-value="{{ tokened_score }}" data-max="{{ score_type.max_score }}"{% endif %}
          class="{{ "span6" if two_task_scores else "span12" }}  well well-small task_score {{ get_score_class(tokened_score, score_type.max_score) if can_use_tokens else "undefined" }}">
         <span>
         {% if can_use_tokens %}
@@ -254,11 +246,13 @@ $(document).ready(function () {
 </div>
 {% endif %}
 
+</header>
+{% block task_links %}{% endblock %}
 {% block statement %}{% endblock %}
 
 {% if can_submit %}
 <section id="submit" data-pane>
-<h2>{% trans %}Submit a solution{% endtrans %}</h2>
+<h2>{{ "Invia una soluzione" if translation.identifier.startswith("it") else _("Submit a solution") }}</h2>
 {% if preview_only %}
 <p class="alert">Demo locale. Puoi provare l’invio e consultare lo storico. Le nuove soluzioni restano in attesa perché il valutatore è disattivato.</p>
 {% endif %}
@@ -341,7 +335,7 @@ $(document).ready(function () {
 {% endif %}
 
 <section id="submissions" data-pane>
-<h2>{% trans %}Previous submissions{% endtrans %}</h2>
+<h2>{{ "I tuoi invii" if translation.identifier.startswith("it") else _("Previous submissions") }} <span class="count">{{ submissions|length }}</span></h2>
 
 {% if can_use_tokens_in_contest and actual_phase == 0 %}
 <div style="padding-bottom:10px">
@@ -423,10 +417,10 @@ $(document).ready(function () {
     true) }}
 </section>
 
-<div class="modal fade hide wide" id="submission_detail">
+<div class="modal fade hide wide" id="submission_detail" role="dialog" aria-modal="true" aria-labelledby="submission-title">
     <div class="modal-header">
-        <button type="button" class="close" data-dismiss="modal">&#xD7;</button>
-        <h3>{% trans %}Submission details{% endtrans %}</h3>
+        <button type="button" class="close" aria-label="{{ _('Close') }}" data-dismiss="modal">&#xD7;</button>
+        <h3 id="submission-title" data-glyph="chart">{{ "Dettagli dell’invio" if translation.identifier.startswith("it") else _("Submission details") }}</h3>
     </div>
     <div class="modal-body">
     </div>

@@ -149,14 +149,14 @@ submissions_download_allowed (bool): whether to allow users to download
 {% set score_type = get_score_type(dataset=task.active_dataset) %}
 {% set sr = s.get_result(task.active_dataset) or undefined %}
 {% set status = sr.get_status() if sr is defined else SubmissionResult.COMPILING  %}
-<tr data-submission="{{ opaque_id }}" data-status="{{ status }}">
+<tr{% if status == SubmissionResult.COMPILATION_FAILED %} class="failed"{% endif %} data-submission="{{ opaque_id }}" data-status="{{ status }}">
 {% if show_date %}
     <td class="datetime">{{ s.timestamp|format_datetime }}</td>
 {% else %}
     <td class="time">{{ s.timestamp|format_time }}</td>
 {% endif %}
-    {% if task.submission_format|any("endswith", ".%l") %}<td>{{ s.language or "—" }}</td>{% endif %}
-    <td class="status">
+    {% if task.submission_format|any("endswith", ".%l") %}<td class="language">{{ s.language or "—" }}</td>{% endif %}
+    <td class="status" aria-live="polite">
 {% if status == SubmissionResult.COMPILING %}
         {% trans %}Compiling...{% endtrans %}
       <img class="details" src="{{ static_url("static", "loading.gif") }}" />
@@ -177,7 +177,7 @@ submissions_download_allowed (bool): whether to allow users to download
 {% if score_type is defined and score_type.max_public_score > 0 %}
     {% if status == SubmissionResult.SCORED %}
     <td class="public_score {{ get_score_class(sr.public_score, score_type.max_public_score) }}">
-        {{ score_type.format_score(sr.public_score, score_type.max_public_score, sr.public_score_details, translation=translation) }}
+        <span class="points-chip">{{ score_type.format_score(sr.public_score, score_type.max_public_score, sr.public_score_details, translation=translation) }}</span>
     </td>
     {% else %}
     <td class="public_score undefined">
@@ -188,7 +188,7 @@ submissions_download_allowed (bool): whether to allow users to download
 {% if score_type is defined and score_type.max_public_score < score_type.max_score %}
     {% if status == SubmissionResult.SCORED and (s.token is not none or actual_phase == 3) %}
     <td class="total_score {{ get_score_class(sr.score, score_type.max_score) }}">
-        {{ score_type.format_score(sr.score, score_type.max_score, sr.score_details, translation=translation) }}
+        <span class="points-chip">{{ score_type.format_score(sr.score, score_type.max_score, sr.score_details, translation=translation) }}</span>
     </td>
     {% else %}
     <td class="total_score undefined">

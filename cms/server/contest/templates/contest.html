@@ -66,6 +66,17 @@ $(document).ready(function () {
             $.getJSON(utils.contest_url("ranking", "status"), {view: board ? board.dataset.view : ""})
                 .done(function (data) {
                     badge.textContent = data.rank == null ? "—" : "#" + data.rank + " / " + data.count;
+                    var total = document.getElementById("overview-total");
+                    if (total) {
+                        total.textContent = data.total || "—";
+                        document.querySelectorAll("[data-race-score]").forEach(function (item) {
+                            var key = item.dataset.raceScore;
+                            var result = data.points && Object.hasOwn(data.points, key) ? data.points[key] : null;
+                            item.querySelector("span").textContent = result ? result.label : "—";
+                            item.dataset.value = result ? result.value : "";
+                            MagiWorkspace.raceScore(item);
+                        });
+                    }
                     if (board && data.table !== lastTable) {
                         var offset = board.querySelector(".table-scroll").scrollLeft;
                         board.innerHTML = data.table;
@@ -115,7 +126,8 @@ $(document).ready(function () {
             {% endif %}
             {% include "theme_button.html" %}
             {% if participation is defined %}
-            <span class="bar-user" title="{{ user.first_name }} {{ user.last_name }}">{{ user.username }}
+            <span class="bar-user" title="{{ user.first_name }} {{ user.last_name }}">
+                {% if multi %}<a href="{{ url() }}/#/profilo/{{ user.username|urlencode }}">{{ user.username }}</a>{% else %}{{ user.username }}{% endif %}
                 {% if user.username in portal_admins %}<span class="admin-label">ADMIN</span>{% endif %}
             </span>
             <form action="{{ contest_url("logout") }}" method="POST">
@@ -137,6 +149,7 @@ $(document).ready(function () {
     {% endif %}
         <div class="login_container">
             <div class="login_box hero-unit">
+                <div class="access-brand"><img width="34" src="{{ static_url('static', 'magicp.svg') }}" alt="">MagiCP</div>
                 <h1>{{ contest.description }}</h1>
                 <p>{% trans %}Please log in{% endtrans %}</p>
                 <form class="form-horizontal" action="{{ contest_url("login") }}" method="POST">
@@ -227,19 +240,19 @@ $(document).ready(function () {
 
                         {% if is_training and multi %}
                             <li class="nav-header">Allenamento</li>
-                            <li><a href="{{ portal_page }}">Problemi di training</a></li>
-                            <li><a href="{{ url() }}/#/classifiche/training">Classifica training</a></li>
-                            <li><a href="{{ url() }}/#/rank">Rank e badge</a></li>
+                            <li><a href="{{ portal_page }}" data-glyph="grid">Problemi di training</a></li>
+                            <li><a href="{{ url() }}/#/classifiche/training" data-glyph="chart">Classifica training</a></li>
+                            <li><a href="{{ url() }}/#/rank" data-glyph="award">Rank e badge</a></li>
                         {% else %}
                             {% if multi %}
-                            <li><a href="{{ portal_page }}">Scheda gara su MagiCP</a></li>
+                            <li><a href="{{ portal_page }}" data-glyph="back">Scheda gara su MagiCP</a></li>
                             {% endif %}
                             <li{% if page == "overview" %} class="active"{% endif %}>
-                                <a href="{{ contest_url() }}">{% trans %}Overview{% endtrans %}</a>
+                                <a href="{{ contest_url() }}" data-glyph="grid">{% trans %}Overview{% endtrans %}</a>
                             </li>
                             {% if not is_training %}
                             <li{% if page == "communication" %} class="active"{% endif %}>
-                                <a href="{{ contest_url("communication") }}">{% trans %}Communication{% endtrans %}
+                                <a href="{{ contest_url("communication") }}" data-glyph="message">{% trans %}Communication{% endtrans %}
                                     <span id="unread_count" class="label label-warning no_unread"></span>
                                 </a>
                             </li>
@@ -258,12 +271,12 @@ $(document).ready(function () {
                         {% endif %}
                             <li class="divider"></li>
                             <li{% if page == "documentation" %} class="active"{% endif %}>
-                                <a href="{{ contest_url("documentation") }}">{% trans %}Documentation{% endtrans %}</a>
+                                <a href="{{ contest_url("documentation") }}" data-glyph="book">{% trans %}Documentation{% endtrans %}</a>
                             </li>
     {% if actual_phase == 0 or participation.unrestricted %}{# FIXME maybe >= 0? #}
         {% if testing_enabled %}
                             <li{% if page == "test_interface" %} class="active"{% endif %}>
-                                <a href="{{ contest_url("testing") }}">{% trans %}Testing{% endtrans %}</a>
+                                <a href="{{ contest_url("testing") }}" data-glyph="code">{% trans %}Testing{% endtrans %}</a>
                             </li>
         {% endif %}
     {% endif %}

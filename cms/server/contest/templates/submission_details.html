@@ -7,7 +7,8 @@
 {% endif %}
 
 {% if sr is not none and sr.compiled() %}
-<h3>{% trans %}Compilation output{% endtrans %}</h3>{# TODO: trim long outputs and add facility to see raw #}
+<details class="build-info"{% if not details %} open{% endif %}>
+<summary>{% trans %}Compilation output{% endtrans %}</summary>{# TODO: trim long outputs and add facility to see raw #}
 <table class="table table-bordered" style="table-layout: fixed;">
     <tbody>
         <tr>
@@ -24,6 +25,7 @@
 {% endif %}
             </td>
         </tr>
+        <tr>
             <th>{% trans %}Memory used:{% endtrans %}</th>
             <td>
 {% if sr.compilation_memory is none %}
@@ -35,12 +37,13 @@
         </tr>
     </tbody>
 </table>
-{% if sr.compilation_stdout is not none %}
+{% if sr.compilation_stdout %}
 <h4>{% trans %}Standard output{% endtrans %}</h4>
 <pre>{{ sr.compilation_stdout }}</pre>
 {% endif %}
-{% if sr.compilation_stderr is not none %}
+{% if sr.compilation_stderr %}
 <h4>{% trans %}Standard error{% endtrans %}</h4>
 <pre>{{ sr.compilation_stderr }}</pre>
 {% endif %}
+</details>
 {% endif %}

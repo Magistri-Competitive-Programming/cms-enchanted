@@ -144,8 +144,8 @@ function createTraining(options) {
                 <p>Vale il tuo invio migliore per ogni problema di training. Ogni livello di difficoltà vale 100 punti.
                 Se ottieni 75 su 100 a livello 4, guadagni 300 punti su 400. I punti si arrotondano per difetto.</p>
                 <h3>Come cambia la difficoltà</h3>
-                <p>Il livello parte da 6 e varia da 1 a 10. Più persone completano il problema tra quelle che lo tentano, più il livello scende.
-                Conta una volta ogni partecipante con almeno un invio valutato. Per stabilizzare i primi risultati aggiungiamo due successi e due tentativi falliti al calcolo.</p>
+                <p>Il livello va da 1 a 10. Più alta è la percentuale di utenti che risolvono il problema, più il livello scende.
+                Contano tutti gli account visibili, anche senza invii. Per attenuare le variazioni iniziali il calcolo aggiunge quattro partecipanti virtuali, di cui due hanno risolto il problema.</p>
                 <p>I punti del training si aggiornano con la difficoltà e concorrono alla classifica generale insieme ai punti gara.
                 I badge premiano i problemi risolti in allenamento.</p>
                 <h2>Badge</h2>
@@ -160,16 +160,22 @@ function createTraining(options) {
             <span class="meter" aria-hidden="true">${"<i></i>".repeat(n)}</span>${n}/10</span>`;
     }
 
+    function resultStyle(task) {
+        if (task.score === null) return "fresh";
+        return task.solved ? "complete" : task.score > 0 ? "partial" : "zero";
+    }
+
     function problemRow(task, signedIn) {
-        const status = task.solved ? "Risolto" : task.score === null ? "Da provare" : "In corso";
+        const status = task.solved ? "Risolto" : task.score === null ? "Da provare" : task.score === 0 ? "Da riprovare" : "Parziale";
         return `<a class="task-row" href="#/training/${encodeURIComponent(task.name)}">
             <div class="task-name"><h3>${esc(task.title)}</h3>
                 ${task.source ? `<small>${esc(task.source)}</small>` : ""}
                 ${task.tags.length ? `<div class="chips">${task.tags.map(tag).join("")}</div>` : ""}</div>
             <div>${level(task)}</div>
-            <span title="Risolto da ${task.solvedCount} su ${task.attemptedCount} partecipanti">${icon("users", 16)} ${task.solvedCount} / ${task.attemptedCount}</span>
-            <div class="task-value"><strong class="points">${signedIn ? `${task.earned} / ` : ""}${task.points} pt</strong>
-                ${signedIn ? `<small class="${task.solved ? "done" : ""}">${status}</small>` : ""}</div>
+            <span title="Risolto da ${task.solvedCount} su ${task.participantCount} partecipanti">${icon("users", 16)} ${task.solvedCount} / ${task.participantCount}</span>
+            <div class="task-value ${resultStyle(task)}"><strong class="points">${signedIn ? `${task.earned} / ` : ""}${task.points} pt</strong>
+                ${signedIn ? `<progress value="${task.earned}" max="${task.points}" aria-label="Punti training"></progress>
+                    <small>${task.solved ? icon("check", 14) : ""} ${status}</small>` : ""}</div>
             ${icon("next")}
         </a>`;
     }
@@ -203,7 +209,7 @@ function createTraining(options) {
                 <div class="task-row task-heading"><span>Problemi (${matches.length})</span><span>Difficoltà</span>
                 <span>Risolutori / utenti</span><span>${me ? "Punti ottenuti" : "Punti"}</span></div>
                 ${matches.map(p => problemRow(p, me)).join("")}</div>
-                <p class="caption">Ogni persona conta una sola volta tra chi ha provato un problema, anche con più invii.</p>` :
+                <p class="caption">La difficoltà dipende da quanti utenti hanno risolto il problema sul totale degli iscritti visibili, inclusi quelli senza invii.</p>` :
                 data.problems.length ? empty("Nessuna corrispondenza", "Prova a cambiare i filtri.") :
                 empty("Nessun problema pubblicato", "Qui troverai i problemi delle gare concluse scelti per il training.");
         };
@@ -223,8 +229,11 @@ function createTraining(options) {
                 <div class="section-title"><h2>${esc(task.source || "Training")}</h2>${level(task)}</div>
                 <dl>
                     <div><dt>Punti disponibili</dt><dd class="points">${task.points} pt</dd></div>
-                    <div><dt>Risolto da</dt><dd>${task.solvedCount} su ${task.attemptedCount}</dd></div>
-                    <div><dt>Il tuo risultato</dt><dd>${task.score === null ? "Da provare" : `${task.earned} pt · ${task.score}/${task.maxScore}`}</dd></div>
+                    <div><dt>Risolto da</dt><dd>${task.solvedCount} su ${task.participantCount}</dd></div>
+                    ${data.me ? `<div class="practice-result ${resultStyle(task)}"><dt>Il tuo risultato</dt>
+                        <dd>${task.score === null ? "Da provare" : `${task.earned} pt · ${task.score}/${task.maxScore}`}</dd>
+                        <progress value="${task.earned}" max="${task.points}" aria-label="Punti training"></progress></div>` :
+                        `<div><dt>Hanno provato</dt><dd>${task.attemptedCount}</dd></div>`}
                 </dl>
                 ${data.me ? `<button class="btn primary" id="train">Apri problema ${icon("arrow")}</button>` :
                     '<button class="btn primary" data-action="login">Accedi per allenarti</button>'}
