@@ -105,7 +105,7 @@ class RankingStatusHandler(ContestHandler):
         if view == "preview" and position is not None:
             # The overview mirrors the same visible board, including its rounding
             # and public/official mode. Equal ranks need not share a row.
-            mine = next(row for row in standings.rows if row.username == self.current_user.user.username)
+            mine = standings.for_user(self.current_user.user.username)
             data["total"] = self.translation.format_decimal(mine.total)
             data["points"] = {
                 name: {"value": score, "label": self.translation.format_decimal(score)}

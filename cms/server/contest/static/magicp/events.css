@@ -1,0 +1,188 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+.cover:is(.scene-6, .scene-7, .scene-8, .scene-9, .scene-10, .scene-11) {
+    background-image: url("seasons.png");
+    background-size: 304% 204%;
+}
+.scene-7 { background-position: 50% 0; }
+.scene-8 { background-position: 100% 0; }
+.scene-9 { background-position: 0 100%; }
+.scene-10 { background-position: 50% 100%; }
+.scene-11 { background-position: 100% 100%; }
+#modal:has([data-endpoint="banner"]) { width: min(94%, 610px); }
+.banner-scenes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.banner-scenes button { min-width: 0; font-size: .79rem; }
+.team-tag, .inbox-bell b, .social-info > small, .roster-names > span {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    color: var(--accent);
+    background: var(--tint);
+    font-size: .78rem;
+    border-radius: 8px;
+    font-weight: 750;
+    padding: .22rem .5rem;
+}
+.team-members { display: block; font-size: .76rem; color: var(--muted); font-weight: 550; }
+.team-options p { margin-top: .5rem; }
+.event-heading { flex-wrap: wrap; }
+.summary { min-width: 0; }
+.dates { display: grid; gap: .8rem; }
+.inbox-bell { position: relative; }
+.inbox-bell b {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    font-size: .68rem;
+    color: #fff;
+    background: #8652f8;
+    border-radius: 2rem;
+    padding: 1px 5px;
+    box-shadow: 0 0 0 2px var(--bar);
+}
+#social-page, #applications, #event-panel { display: grid; gap: 1rem; }
+#applications:not(:empty), #event-panel:not(:empty) { margin-top: 1.5rem; }
+#applications .section-title { margin: 0; }
+.social-box { padding: clamp(1rem, 2vw, 1.6rem); min-width: 0; }
+.social-box h2 { font-size: 1.16rem; margin-bottom: 1rem; }
+.social-row, .friend-picks, .roster-names, .award-instructions, .trophy-latest {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: .75rem;
+}
+.social-row { justify-content: space-between; gap: 1rem; }
+.social-row + .social-row { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.social-row .cover { width: 70px; }
+.social-info { flex: 1 1 12rem; min-width: 0; }
+.social-row h3 { margin-top: .35rem; }
+.social-row a:hover { color: var(--accent); }
+.social-info > small { padding: 0; background: transparent; }
+.social-info > small.in-list { color: var(--live); }
+.roster-names { gap: .45rem; margin-top: .55rem; }
+.roster-names > span { background: var(--field); color: var(--muted); overflow-wrap: anywhere; }
+.roster-names svg { color: var(--accent); }
+.roster-names .btn { font-size: .76rem; min-height: 28px; padding: 0 .45rem; }
+.friend-picks:empty { display: none; }
+.friend-picks .btn { font-size: .8rem; min-height: 34px; padding: .3rem .6rem; }
+.friend-picks .avatar { width: 24px; height: 24px; }
+#friend-search { display: flex; flex-wrap: wrap; align-items: flex-end; background: linear-gradient(125deg, var(--tint), var(--surface)); }
+#friend-search label { flex: 1 1 14rem; }
+#friend-search .btn { min-height: 45px; }
+.gold { --metal: var(--gold); --art: url("medal-gold.svg"); }
+.silver { --metal: var(--silver); --art: url("medal-silver.svg"); }
+.bronze { --metal: var(--bronze); --art: url("medal-bronze.svg"); }
+.mention { --metal: var(--accent); --art: url("medal-mention.svg"); }
+.race-medal {
+    display: inline-flex;
+    vertical-align: middle;
+    align-items: center;
+    gap: .35rem;
+    font-size: .85rem;
+    font-weight: 800;
+    color: var(--metal);
+}
+.race-medal i {
+    width: 26px;
+    aspect-ratio: 96/114;
+    background: var(--art) no-repeat center / contain;
+    display: inline-block;
+    flex: none;
+    filter: drop-shadow(0 2px 3px #16062838);
+}
+.rank .race-medal, .podium .race-medal { margin-right: .25rem; }
+.podium .race-medal i, .mini .race-medal i, .facts .race-medal i { width: 19px; }
+.trophy-case { grid-column: 1 / -1; padding: var(--pad, clamp(1.2rem, 2.4vw, 2rem)); }
+.inner .trophy-case { margin-bottom: 2rem; }
+.trophy-case h2 { display: flex; gap: .6rem; align-items: center; }
+.trophy-case h2 svg { color: var(--gold); }
+.trophy-case h2 small { margin-left: auto; font-size: .87rem; font-weight: 600; color: var(--muted); letter-spacing: normal; }
+.trophy-shelf { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block: 1.25rem 1rem; }
+.trophy-group {
+    border: 1px solid color-mix(in srgb, var(--metal) 22%, var(--border));
+    border-radius: 14px;
+    background: radial-gradient(ellipse at 22% 30%, color-mix(in srgb, var(--metal) 16%, transparent), transparent 80%), var(--field);
+}
+.trophy-group[open], .trophy-group:hover { border-color: var(--metal); }
+.trophy-group summary {
+    display: flex;
+    gap: 1rem;
+    list-style: none;
+    align-items: center;
+    justify-content: center;
+    font-size: .9rem;
+    padding: 1rem .5rem;
+    color: var(--metal);
+    font-weight: 750;
+    cursor: pointer;
+}
+.trophy-group summary::-webkit-details-marker { display: none; }
+.trophy-group strong { display: block; color: var(--ink); font-size: 1.65rem; line-height: 1.2; }
+.trophy-shelf i {
+    width: clamp(48px, 6vw, 76px);
+    filter: drop-shadow(0 4px 8px color-mix(in srgb, var(--metal) 25%, transparent));
+    transition: transform .18s ease-out;
+}
+.trophy-group:hover i { transform: translateY(-3px) rotate(-5deg); }
+.trophy-group[data-empty] i { opacity: .46; filter: grayscale(.6); }
+.trophy-group a, .trophy-group p { display: block; padding: .8rem; font-size: .83rem; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.trophy-group small { display: block; color: var(--muted); }
+.trophy-latest a { display: flex; gap: .5rem; align-items: center; font-weight: 700; font-size: .85rem; min-width: 0; }
+.trophy-latest a > span + span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trophy-case a:hover { color: var(--accent); }
+#modal:has([data-endpoint="medals"]) { width: min(96%, 780px); }
+#modal:has([data-endpoint="medals"]) h2 { margin-bottom: .35rem; }
+#modal [data-endpoint="medals"] { margin-top: 1.1rem; gap: .85rem; }
+.award-quantities { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
+.award-quantities input { font-size: 1.07rem; font-weight: 800; }
+.award-instructions p { flex: 1 1 13rem; }
+.award-list { max-height: 39dvh; overflow-y: auto; scrollbar-width: thin; border-block: 1px solid var(--border); }
+.award-row, .award-row > div { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.award-row { justify-content: space-between; padding: .65rem .3rem; }
+.award-row + .award-row { border-top: 1px solid var(--border); }
+.award-row small { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+.award-row strong { overflow-wrap: anywhere; font-size: .9rem; }
+.award-picks { flex: none; }
+.award-picks label {
+    position: relative;
+    place-items: center;
+    cursor: pointer;
+    min-width: 46px;
+    min-height: 46px;
+    padding: .2rem .55rem;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    font-size: .75rem;
+    color: var(--muted);
+}
+.award-picks input { position: absolute; inset: 0; margin: 0; opacity: 0; height: 100%; cursor: pointer; }
+.award-picks label:hover { background: var(--hover); border-color: var(--accent); }
+.award-picks label:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--tint); color: var(--ink); }
+.award-picks label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
+.award-picks label:not(:has(:checked, :hover)) .race-medal { opacity: .7; }
+@media (min-width: 961px) and (max-width: 1130px) {
+    #account .identity strong { max-width: 5rem; }
+    .actions, #account, .bar, nav { gap: .7rem; }
+}
+@media (max-width: 810px) {
+    .trophy-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .award-row { flex-direction: column; align-items: stretch; }
+    .award-row > div { gap: .45rem; }
+    .award-picks label { flex: 1; min-width: 0; padding: .15rem; }
+    .award-picks label:last-child { flex-basis: 1.7rem; }
+    .award-quantities .race-medal { flex-direction: column; font-size: .77rem; }
+    .award-quantities input { padding: .4rem; }
+}
+@media (max-width: 680px) {
+    .detail .cover:is(.scene-6, .scene-7, .scene-8, .scene-9, .scene-10, .scene-11) { background-size: 304% auto; }
+    .detail :is(.scene-6, .scene-7, .scene-8) { background-position-y: 19%; }
+    .detail :is(.scene-9, .scene-10, .scene-11) { background-position-y: 81%; }
+    .trophy-group summary { flex-direction: column; text-align: center; gap: .3rem; padding-block: .8rem; }
+    .banner-scenes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #modal:has([data-endpoint="medals"]) { padding: 1rem; }
+    .award-instructions .btn { width: 100%; }
+    .award-row .race-medal i { width: 23px; }
+    .social-row .cover { width: 50px; }
+    .social-row .buttons { flex-wrap: wrap; gap: .45rem; }
+    .social-row .btn { padding-inline: .7rem; }
+    .social-row .roster-names .btn { padding: .2rem; }
+}

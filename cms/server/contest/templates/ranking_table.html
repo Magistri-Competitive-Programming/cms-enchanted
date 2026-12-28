@@ -13,12 +13,15 @@
     </thead>
     <tbody>
         {% for row in (standings.rows[:5] if ranking_view == "preview" else standings.rows) %}
-        <tr{% if row.username == user.username %} class="current-entrant"{% endif %}>
+        <tr{% if user.username in row.names %} class="current-entrant"{% endif %}>
             <td class="place">#{{ row.rank }}</td>
             <th scope="row">
-                {% if handler.is_multi_contest() %}<a href="{{ url() }}/#/profilo/{{ row.username|urlencode }}">{{ row.username }}</a>{% else %}{{ row.username }}{% endif %}
-                {% if row.username in portal_admins %}<span class="admin-label">ADMIN</span>{% endif %}
-                {% if row.username == user.username %}<small>({% trans %}you{% endtrans %})</small>{% endif %}
+                {% if row.team %}<strong>{{ row.team }}</strong><br>{% endif %}
+                {% for name in row.names %}
+                {% if handler.is_multi_contest() %}<a href="{{ url() }}/#/profilo/{{ name|urlencode }}">{{ name }}</a>{% else %}{{ name }}{% endif %}
+                {% if name in portal_admins %}<span class="admin-label">ADMIN</span>{% endif %}
+                {% if name == user.username %}<small>({% trans %}you{% endtrans %})</small>{% endif %}{{ ", " if not loop.last else "" }}
+                {% endfor %}
             </th>
             {% if ranking_view == "full" %}
             {% for score in row.scores %}<td class="points">{{ score|format_decimal }}</td>{% endfor %}

@@ -47,6 +47,7 @@ from werkzeug.middleware.shared_data import SharedDataMiddleware
 from cms import ConfigError, ServiceCoord, config
 from cms.db import SessionGen
 from cms.db.user import (
+    PORTAL_EVENT_TABLES,
     contest_banners, portal_names, training_problems, training_tags, user_avatars, user_profiles,
 )
 from cms.io import WebService
@@ -59,6 +60,7 @@ from .handlers.base import ContestListHandler
 from .handlers.main import MainHandler
 from .handlers.portal_account import PORTAL_ACCOUNT_HANDLERS
 from .handlers.portal_archive import PORTAL_ARCHIVE_HANDLERS
+from .handlers.portal_events import PORTAL_EVENT_HANDLERS
 from .handlers.training import TRAINING_HANDLERS
 from .handlers.training_contest import TRAINING_CONTEST_HANDLERS, enroll_training_users
 
@@ -82,6 +84,9 @@ def sync_portal_accounts(*, names_only=False):
                 return
             if portal_names.name not in tables:
                 portal_names.create(bind=connection, checkfirst=True)
+            for table in PORTAL_EVENT_TABLES:
+                if table.name not in tables:
+                    table.create(bind=connection, checkfirst=True)
             if names_only:
                 session.commit()
                 return
@@ -127,6 +132,7 @@ class ContestWebServer(WebService):
                 (r'/', ContestListHandler),
                 *PORTAL_ACCOUNT_HANDLERS,
                 *PORTAL_ARCHIVE_HANDLERS,
+                *PORTAL_EVENT_HANDLERS,
                 *TRAINING_CONTEST_HANDLERS,
                 *TRAINING_HANDLERS,
                 (r'/([^/]+)', MainHandler),

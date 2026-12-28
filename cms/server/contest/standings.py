@@ -25,6 +25,7 @@ from gevent.lock import Semaphore
 from sqlalchemy import and_, case
 
 from cms.db import Contest, Participation, Submission, SubmissionResult, Task, Token, User
+from cms.db.user import applications, roster
 from cms.grading.scoring import aggregate_task_score
 from cmscommon.constants import SCORE_MODE_MAX_SUBTASK
 
@@ -35,6 +36,12 @@ class Standing:
     scores: list[float]
     total: float
     rank: int = 0
+    team: str | None = None
+    members: tuple[str, ...] = ()
+
+    @property
+    def names(self):
+        return self.members or (self.username,)
 
 
 @dataclass
@@ -42,6 +49,9 @@ class Standings:
     tasks: list[str]
     rows: list[Standing]
     positions: dict[str, int]
+
+    def for_user(self, username):
+        return next((row for row in self.rows if username in row.names), None)
 
 
 def _entrants(contest: Contest):
@@ -82,10 +92,27 @@ def compute_standings(contest: Contest, public: bool) -> Standings:
         if task is not None:
             points_by_task[key] = aggregate_task_score(task, [row[2:] for row in attempts])
 
+    teams = dict(session.query(Participation.id, applications.c.team_name)
+                 .select_from(Participation)
+                 .join(roster, roster.c.user_id == Participation.user_id)
+                 .join(applications, applications.c.id == roster.c.application_id)
+                 .filter(Participation.contest_id == contest.id, applications.c.contest_id == contest.id,
+                         applications.c.approved, applications.c.team_name.isnot(None),
+                         roster.c.confirmed).all())
     rows = []
+    squads = {}
     for entrant_id, username in entrants:
         scores = [points_by_task.get((entrant_id, task.id), 0.0) for task in tasks]
-        rows.append(Standing(username, scores, round(sum(scores), contest.score_precision)))
+        team = teams.get(entrant_id)
+        if team:
+            squads.setdefault(team, []).append((username, scores))
+        else:
+            rows.append(Standing(username, scores, round(sum(scores), contest.score_precision)))
+    for team, players in squads.items():
+        names = tuple(sorted(name for name, _ in players))
+        scores = [max(column) for column in zip(*(values for _, values in players))]
+        rows.append(Standing(names[0], scores, round(sum(scores), contest.score_precision),
+                             team=team, members=names))
     rows.sort(key=lambda row: (-row.total, row.username))
     for index, row in enumerate(rows):
         if index and row.total == rows[index - 1].total:
@@ -93,7 +120,7 @@ def compute_standings(contest: Contest, public: bool) -> Standings:
         else:
             row.rank = index + 1
     return Standings([task.name for task in tasks], rows,
-                     {row.username: row.rank for row in rows})
+                     {name: row.rank for row in rows for name in row.names})
 
 
 class StandingsCache:

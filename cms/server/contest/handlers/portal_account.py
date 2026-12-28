@@ -24,7 +24,7 @@ from cms import config
 from cms.db import Contest, Participation, Session, Team, User
 from cms.db.user import PROFILE_SOCIALS, contest_banners, portal_names, user_avatars, user_profiles
 from cms.server.contest.authentication import (
-    authenticate_request, login_cookie, password_proof, registration_open,
+    authenticate_request, login_cookie, password_proof,
     set_login_cookie,
 )
 from cmscommon.crypto import hash_password, validate_password
@@ -362,6 +362,10 @@ class PublicProfileHandler(AccountHandler):
                 and not (fields["bio"] or fields["socials"]) and portal_user(self) != user
                 and not on_live_board(self.sql_session, user, self.timestamp)):
             raise AccountError(404, "Profilo non disponibile.")
+        viewer = portal_user(self)
+        if viewer and viewer != user:
+            from .portal_events import relationships
+            fields["friendship"] = relationships(self.sql_session, viewer).get(user.id)
         self.write({**fields, **stats})
 
 
@@ -451,7 +455,7 @@ class BannerHandler(AccountHandler):
                 contest_banners.c.contest_id == contest.id))
         else:
             fields = {"preset": None, "token": None, "image": None}
-            if mode in ("0", "1", "2", "3", "4", "5") and not uploads:
+            if mode in {str(i) for i in range(12)} and not uploads:
                 fields["preset"] = int(mode)
             elif mode == "upload" and len(uploads) == 1:
                 image = _uploaded_image(uploads[0].body).convert("RGBA")
@@ -511,22 +515,18 @@ class EnrollmentHandler(AccountHandler):
         self.write({"joined": True})
 
 
-class JoinHandler(EnrollmentHandler):
-    def post(self):
-        user = self.require_user()
-        contest = self.selected_contest()
-        if not registration_open(contest, self.timestamp):
-            raise AccountError(403, "Le iscrizioni alla gara sono chiuse.")
-        self.enroll(contest, user)
-
-
 class EnrollHandler(EnrollmentHandler):
     """Assign an existing CMS user, even when self-registration is closed."""
 
     def post(self):
+        from .portal_events import available, lock_event, team_size
+
         if not is_portal_admin(self.require_user()):
             raise AccountError(403, "Solo i responsabili possono iscrivere altri utenti.")
         contest = self.selected_contest()
+        lock_event(self.sql_session, contest)
+        if team_size(self.sql_session, contest) > 1:
+            raise AccountError(403, "Accetta la squadra dalla lista delle iscrizioni.")
         if self.timestamp > contest.main_group.stop:
             raise AccountError(403, "Il gruppo principale della gara ha terminato la prova.")
         username = self.get_body_argument("username", "")
@@ -535,6 +535,7 @@ class EnrollHandler(EnrollmentHandler):
         user = self.sql_session.query(User).filter_by(username=username).one_or_none()
         if user is None:
             raise AccountError(404, "Nome utente non trovato.")
+        available(self.sql_session, contest, user)
         self.enroll(contest, user)
 
 
@@ -577,7 +578,6 @@ PORTAL_ACCOUNT_HANDLERS = [
     (r"/magicp/portal/banner/([a-f0-9]{32})", BannerImageHandler),
     (r"/magicp/portal/avatar", AvatarHandler),
     (r"/" + AVATAR_PATH + r"([a-f0-9]{32})", AvatarImageHandler),
-    (r"/magicp/portal/join", JoinHandler),
     (r"/magicp/portal/enroll", EnrollHandler),
     (r"/magicp/portal/enter", EnterHandler),
 ]

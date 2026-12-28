@@ -6,7 +6,7 @@
 
 
 <div class="span9 contest-overview">
-{% set mine = standings.rows|selectattr("username", "equalto", user.username)|first if show_ranking else none %}
+{% set mine = standings.for_user(user.username) if show_ranking else none %}
 <header class="task-header">
     <div class="task-intro">
         <span class="task-code" data-glyph="grid">{% trans %}Overview{% endtrans %}</span>

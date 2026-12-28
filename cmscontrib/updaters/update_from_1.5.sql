@@ -185,4 +185,38 @@ CREATE TABLE training_tags (
     PRIMARY KEY (task_id, tag)
 );
 
+CREATE TABLE tournaments (
+    contest_id integer PRIMARY KEY REFERENCES contests(id) ON DELETE CASCADE,
+    team_size integer NOT NULL
+);
+CREATE TABLE contest_applications (
+    id serial PRIMARY KEY,
+    contest_id integer NOT NULL REFERENCES contests(id) ON DELETE CASCADE,
+    captain_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    team_name varchar(48),
+    affiliation_id integer REFERENCES teams(id) ON DELETE SET NULL,
+    approved boolean NOT NULL,
+    UNIQUE (contest_id, captain_id),
+    UNIQUE (contest_id, team_name)
+);
+CREATE TABLE contest_roster (
+    application_id integer REFERENCES contest_applications(id) ON DELETE CASCADE,
+    user_id integer REFERENCES users(id) ON DELETE CASCADE,
+    confirmed boolean NOT NULL,
+    seen boolean NOT NULL,
+    PRIMARY KEY (application_id, user_id)
+);
+CREATE INDEX ix_contest_roster_user_id ON contest_roster (user_id);
+CREATE TABLE friendships (
+    first_id integer REFERENCES users(id) ON DELETE CASCADE,
+    second_id integer REFERENCES users(id) ON DELETE CASCADE,
+    sender_id integer NOT NULL,
+    accepted boolean NOT NULL,
+    PRIMARY KEY (first_id, second_id)
+);
+CREATE TABLE contest_medals (
+    participation_id integer PRIMARY KEY REFERENCES participations(id) ON DELETE CASCADE,
+    medal varchar(12) NOT NULL
+);
+
 COMMIT;

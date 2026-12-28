@@ -8,6 +8,7 @@ from sqlalchemy import func
 
 from cms import config
 from cms.db import Contest, Group, Participation, Session, Submission, Task, User
+from cms.db.user import contest_medals
 from cms.server.contest.standings import StandingsCache
 from .portal_archive import account_tier, competition_results, contest_totals
 from .training import training_data
@@ -49,6 +50,12 @@ def _activity(session: Session, user: User, now: datetime,
 
 def profile_statistics(session: Session, user: User, now: datetime, cache: StandingsCache) -> dict:
     points, _, _, history = competition_results(session, now, cache, user.username)
+    medals = dict(session.query(Participation.contest_id, contest_medals.c.medal)
+                  .join(contest_medals, contest_medals.c.participation_id == Participation.id)
+                  .filter(Participation.user_id == user.id, ~Participation.hidden).all())
+    for race in history:
+        if race["id"] in medals:
+            race["medal"] = medals[race["id"]]
     score = points.get(user.username, 0)
     rank = None
     if user.username in points:

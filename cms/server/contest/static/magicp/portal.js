@@ -13,6 +13,7 @@
     let version = 0;
     let pendingJoin;
     const paths = {
+        bell: '<path d="M5 10a7 7 0 1 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7Zm5 10q2 3 4 0M12 2V1"/>',
         eye: '<path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/>',
         hidden: '<path d="m3 3 18 18M9 5q7-2 13 7l-3 4m-3 2Q9 21 2 12l3-4m5 2a3 3 0 0 0 4 4"/>',
         edit: '<path d="m4 16 13-13 4 4L8 20l-5 1ZM14 6l4 4"/>',
@@ -135,7 +136,9 @@
     function drawAccount() {
         const {user, registrationEnabled} = catalog;
         $("#account").innerHTML = user
-            ? `<a class="identity" href="#/profilo" aria-label="Il mio profilo">${avatar(user)}<strong>${esc(user.username)}</strong></a>`
+            ? `<a class="icon-btn inbox-bell" href="#/notifiche" aria-label="Notifiche (${catalog.notifications})" title="Notifiche e amici">
+                   ${icon("bell", 21)}${catalog.notifications ? `<b>${catalog.notifications}</b>` : ""}</a>
+               <a class="identity" href="#/profilo" aria-label="Il mio profilo">${avatar(user)}<strong>${esc(user.username)}</strong></a>`
             : `<button class="${registrationEnabled ? "text-btn" : "btn primary"}" data-action="login">Accedi</button>
                ${registrationEnabled ? '<button class="btn primary signup" data-action="register">Registrati</button>' : ""}`;
     }
@@ -149,13 +152,20 @@
         if (/natal|xmas|christmas/i.test(title)) type = 1;
         else if (/halloween|spooky/i.test(title)) type = 2;
         else if (/winter|invern|gelo/i.test(title)) type = 0;
+        else if (/pasqu|easter/i.test(title)) type = 6;
         else if (/primavera|spring|sakura/i.test(title)) type = 3;
-        else if (/estate|summer|forest/i.test(title)) type = 4;
+        else if (/estate|estiv|summer/i.test(title)) type = 7;
+        else if (/autunn|autumn|fall/i.test(title)) type = 8;
+        else if (/carneval|carnival/i.test(title)) type = 9;
+        else if (/capodanno|new year/i.test(title)) type = 10;
+        else if (contest.teamSize > 1 || /team|squadr/i.test(title)) type = 11;
+        else if (/forest/i.test(title)) type = 4;
         return `<span class="cover scene-${contest.banner?.preset ?? type}" aria-hidden="true"></span>`;
     }
 
     function bannerFields(contest) {
-        const scenes = ["Inverno", "Natale", "Halloween", "Primavera", "Estate", "Notte"];
+        const scenes = ["Inverno", "Natale", "Halloween", "Primavera", "Foresta", "Notte",
+            "Pasqua", "Estate", "Autunno", "Carnevale", "Capodanno", "Squadre"];
         const current = contest.banner?.preset ?? (contest.banner?.token ? "current" : "auto");
         const choice = (mode, name, art) => `<button type="button" data-scene="${mode}"
             aria-pressed="${mode === current}">${art}<span>${name}</span></button>`;
@@ -183,7 +193,8 @@
 
     function badge(contest) {
         const label = {live: "In corso", upcoming: "In programma", ended: "Conclusa"};
-        return `<span class="badge ${contest.status}">${label[contest.status]}</span>`;
+        return `<span class="badge ${contest.status}">${label[contest.status]}</span>
+            ${contest.teamSize > 1 ? `<span class="team-tag">${icon("users", 15)} Squadre · ${contest.teamSize === 2 ? "2" : "2–" + contest.teamSize}</span>` : ""}`;
     }
 
     function card(c, showRanking = false) {
@@ -193,6 +204,9 @@
             <div class="event-body">
                 <div class="event-heading"><h3>${esc(c.title)}</h3>${badge(c)}</div>
                 <div class="facts">
+                    ${c.medal ? events.medal(c.medal, true) : ""}
+                    ${c.application && !c.registered && c.status !== "ended" ? "<span>In attesa</span>" : ""}
+                    ${c.pendingCount && c.canEnroll ? `<span>${c.pendingCount} in attesa</span>` : ""}
                     <span>${icon("calendar", 16)}${day(c.start)}${c.status !== "ended" ? ` · ${hour(c.start)}` : ""}</span>
                     <span>${icon("clock", 16)}${duration(c.duration)}</span>
                     <span>${icon("code", 17)}${plural(c.tasks, "problema", "problemi")}</span>
@@ -296,6 +310,7 @@
                     <option value="live" data-live>In corso</option><option value="upcoming">In programma</option>
                     <option value="ended">Concluse</option>`, "status")}
                 ${select("Anno della gara", `<option value="">Tutti gli anni</option>${options}`, "year")}
+                ${!archive && catalog.user?.admin ? `<button class="btn primary" data-action="tournament">${icon("swords")} Crea torneo</button>` : ""}
             </div>
             <div class="cards" id="list"></div>`);
         function filter() {
@@ -333,7 +348,8 @@
         const aggregate = board.id === "competitions";
         const points = scoreFormatter(board);
         modal.innerHTML = `${closeButton}
-            <h2 class="identity" id="modal-title">${avatar(row)}${esc(row.username)}${adminBadge(row)}</h2>
+            <h2 class="identity" id="modal-title">${row.team ? icon("users") : avatar(row)}${esc(events.title(row))}${adminBadge(row)}</h2>
+            ${events.medal(row.medal, true)}
             <p>${esc(contest.title)}${aggregate ? ` · ${plural(row.events, "gara", "gare")}` : ""}</p>
             <div class="summary-points"><strong>${icon("trophy")} ${row.rank}º posto</strong>
                 <strong>${points(row.total)} punti</strong></div>
@@ -356,15 +372,17 @@
         const tasks = preview ? [] : board.tasks;
         const general = Object.hasOwn(aggregateBoards, board.id) && !preview;
         return `<div class="scroll"><table class="${preview ? "mini" : ""}" aria-label="Classifica ${esc(boardById(board.id).title)}">
-            <thead${preview ? ' class="sr-only"' : ""}><tr><th scope="col">Pos.</th><th scope="col">Partecipante</th>
+            <thead${preview ? ' class="sr-only"' : ""}><tr><th scope="col">Pos.</th><th scope="col">${rows[0]?.team ? "Squadra" : "Partecipante"}</th>
                 <th scope="col">Totale</th>
                 ${general ? training.columns(board.id) : ""}
                 ${tasks.map(name => `<th scope="col">${esc(name)}</th>`).join("")}</tr></thead>
             <tbody>${rows.map(row => {
-                const me = row.username === catalog.user?.username;
+                const me = events.names(row).includes(catalog.user?.username);
                 return `<tr${me ? ' class="me"' : ""}>
-                    <td class="rank rank-${row.rank}">${row.rank <= 3 ? icon("medal", 21) : ""}${row.rank}</td>
-                    <th scope="row"><button class="identity" data-player="${esc(row.username)}" title="Dettaglio punteggi">${avatar(row)}<span>${esc(row.username)}${me ? " (tu)" : ""} ${adminBadge(row)}</span></button></th>
+                    <td class="rank rank-${row.rank}">${events.medal(row.medal)}${row.rank}</td>
+                    <th scope="row"><button class="identity" data-player="${esc(row.username)}" title="Dettaglio punteggi">
+                        ${row.team ? icon("users", 22) : avatar(row)}<span>${esc(events.title(row))}${me ? " (tu)" : ""} ${adminBadge(row)}
+                        ${row.team && !preview ? `<small class="team-members">${esc(row.members.join(" · "))}</small>` : ""}</span></button></th>
                     <td class="points">${score(row.total)}${preview ? " <small>pt</small>" : ""}</td>
                     ${general ? training.cells(board.id, row, score) : ""}
                     ${preview ? "" : row.scores.map((value, i) =>
@@ -379,9 +397,9 @@
         const points = scoreFormatter(board);
         return `<div class="podium">${board.rows.slice(0, 3).map((row, i) => `
             <button type="button" class="step step-${i} rank-${row.rank}" data-player="${esc(row.username)}"
-                title="Risultati di ${esc(row.username)}">
-                ${avatar(row)}<span class="place">${row.rank}</span>
-                <span class="podium-name">${esc(row.username)}</span>
+                title="Risultati di ${esc(events.title(row))}">
+                ${row.team ? icon("users", 32) : avatar(row)}<span class="place">${row.rank}</span>
+                <span class="podium-name">${events.medal(row.medal)}${esc(events.title(row))}</span>
                 ${adminBadge(row)}
                 <strong>${points(row.total)} pt</strong>
             </button>`).join("")}</div>`;
@@ -438,7 +456,8 @@
                 return;
             }
             const term = search.value.toLowerCase().trim();
-            const matches = board.rows.filter(row => row.username.toLowerCase().includes(term));
+            const matches = board.rows.filter(row => [events.title(row), ...events.names(row)]
+                .some(name => name.toLowerCase().includes(term)));
             index = Math.max(0, Math.min(index, Math.ceil(matches.length / pageSize) - 1));
             const start = index * pageSize;
             const rows = matches.slice(start, start + pageSize);
@@ -460,8 +479,9 @@
         function details(user) {
             if (board.data) training.player(board.data, user);
             else showBreakdown(board, user);
-            modal.insertAdjacentHTML("beforeend", `<a class="btn profile-link" href="#/profilo/${encodeURIComponent(user.username)}">
-                ${icon("user")}Vedi profilo pubblico ${icon("arrow")}</a>`);
+            modal.insertAdjacentHTML("beforeend", events.names(user).map(name =>
+                `<a class="btn profile-link" href="#/profilo/${encodeURIComponent(name)}">
+                ${icon("user")}${user.team ? esc(name) : "Vedi profilo pubblico"} ${icon("arrow")}</a>`).join(""));
         }
 
         target.onclick = event => {
@@ -489,7 +509,12 @@
                     last = fingerprint;
                     show();
                     if (!preview) {
-                        const user = board.rows.find(row => row.username === catalog.user?.username);
+                        const editor = $("#edit-medals");
+                        if (editor && board.rows.length && !board.live) {
+                            editor.hidden = false;
+                            editor.onclick = () => events.awardEditor(board);
+                        }
+                        const user = board.rows.find(row => events.names(row).includes(catalog.user?.username));
                         const position = $("#position");
                         position.hidden = !user;
                         if (user) {
@@ -533,6 +558,7 @@
         </div><div class="filters">
             ${boardPicker(contest)}${searchField("Cerca partecipante")}
             <button type="button" class="btn" hidden id="position"></button>
+            ${!contest.aggregate && catalog.user?.admin ? `<button type="button" class="btn primary" hidden id="edit-medals">${icon("medal")} Assegna medaglie</button>` : ""}
         </div>
         <div class="board-title">
             ${!contest.aggregate ? `<a class="link" href="#/gara/${contest.id}">Scheda gara ${icon("external", 16)}</a>
@@ -558,9 +584,9 @@
         if (!c) return missing();
         const ended = c.status === "ended";
         const dateTime = iso => `${day(iso)} · ${hour(iso)}`;
-        const joinable = !c.registered && c.registrationOpen;
+        const joinable = !c.registered && !c.application && c.registrationOpen;
         const live = c.status === "live";
-        const disabled = !ended && !joinable && !c.registered;
+        const disabled = !ended && !joinable && !c.registered && !c.application;
         const link = `./${encodeURIComponent(c.name)}`;
         const action = c.registered || !catalog.user || disabled
             ? `<a href="${link}" class="btn ${joinable || ended ? "" : "primary"}" ${catalog.user && c.registered ? `data-action="enter" data-id="${c.id}"` : ""}>
@@ -570,7 +596,8 @@
             ${cover(c)}
             <div class="summary">
                 ${badge(c)}
-                ${c.registered ? `<span class="joined">${icon("check")} Iscrizione confermata</span>` : ""}
+                ${c.registered ? `<span class="joined">${icon("check")} In lista per la gara</span>` : ""}
+                ${c.medal ? events.medal(c.medal, true) : ""}
                 <dl>
                     <div><dt>Inizio</dt><dd>${dateTime(c.start)}</dd></div>
                     <div><dt>Fine</dt><dd>${dateTime(c.end)}</dd></div>
@@ -581,17 +608,22 @@
                     <dd id="timer" data-time="${Date.parse(live ? c.end : c.start)}"></dd></div>`}
                 </dl>
                 <p>Orari locali · ${esc(Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
+                ${c.teamSize > 1 ? `<p>Squadre da ${c.teamSize === 2 ? "2" : "2 a " + c.teamSize} persone. Per ogni problema conta il miglior punteggio del team.</p>` : ""}
+                ${joinable ? "<p>L’iscrizione richiede l’approvazione di un amministratore.</p>" : ""}
                 ${disabled ? "<p>Iscrizioni chiuse. Se hai le credenziali di gara puoi accedere direttamente.</p>" : ""}
                 ${ended && !c.standingsAvailable ? "<p>La classifica di questa gara non è pubblicata.</p>" : ""}
                 <div class="buttons">
                     ${c.standingsAvailable ? `<a class="btn primary" href="#/classifiche/${c.id}">${icon("trophy")}Vedi classifica</a>` : ""}
-                    ${joinable ? `<button class="btn primary" data-action="join" data-id="${c.id}">Iscriviti alla gara ${icon("arrow")}</button>` : ""}
+                    ${joinable ? `<button class="btn primary" data-action="join" data-id="${c.id}">${c.teamSize > 1 ? "Crea squadra" : "Iscriviti alla gara"} ${icon("arrow")}</button>` : ""}
                     ${catalog.user?.admin ? `<button class="btn" data-action="banner" data-id="${c.id}">${icon("edit")}Modifica banner</button>` : ""}
                     ${action}
-                    ${c.canEnroll ? `<button class="btn" data-action="enroll" data-id="${c.id}">${icon("users")}Aggiungi partecipante</button>` : ""}
+                    ${c.canEnroll ? `<button class="btn" data-action="tournament" data-id="${c.id}">${icon("edit")}Formato e iscrizioni</button>` : ""}
+                    ${c.canEnroll && c.teamSize === 1 ? `<button class="btn" data-action="enroll" data-id="${c.id}">${icon("users")}Aggiungi partecipante</button>` : ""}
                 </div>
             </div>
-        </article>${archiveProblems(c)}<a class="link back" href="#/${ended ? "archivio" : "gare"}">Torna ${ended ? "all’archivio" : "alle gare"}</a>`);
+        </article><div id="event-panel"></div><div id="applications"></div>
+        ${archiveProblems(c)}<a class="link back" href="#/${ended ? "archivio" : "gare"}">Torna ${ended ? "all’archivio" : "alle gare"}</a>`);
+        events.eventPanel(c);
         tick();
     }
 
@@ -600,7 +632,7 @@
             <h2>1. Accedi con il tuo account</h2>
             <p>Usa il nome utente e la password di CMS. Se hai ricevuto credenziali specifiche per una gara, scegli “Accesso di gara” nella sua scheda.</p>
             <h2>2. Scegli la gara e iscriviti</h2>
-            <p>Controlla date e durata nel calendario. Se le iscrizioni sono aperte, conferma la partecipazione e, quando richiesto, scegli la squadra. Gli orari seguono il fuso del tuo dispositivo.</p>
+            <p>Invia la richiesta dalla scheda della gara. Nei tornei a squadre invita i compagni per username. Tutti devono accettare dalle <a class="link" href="#/notifiche">notifiche</a>. Quando un amministratore approva l’iscrizione vedrai “In lista per la gara”.</p>
             <h2>3. Invia le soluzioni</h2>
             <p>Entra nell’area di gara. All’inizio della prova potrai leggere i problemi, inviare il codice nei linguaggi consentiti e controllare l’esito di ogni invio. Se la gara ha un timer personale, avvialo solo quando sei pronto.</p>
             <h2>4. Consulta i risultati</h2>
@@ -618,7 +650,7 @@
                 '<button class="btn primary" data-action="login">Accedi</button>'));
             return;
         }
-        const entries = catalog.contests.filter(c => c.registered);
+        const entries = catalog.contests.filter(c => c.registered || c.application);
         page("Il mio profilo", "", `<div class="panel profile">
             <div class="account-cover" aria-hidden="true"></div>
             <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}<span class="portrait-edit">${icon("edit", 15)}</span></button>
@@ -629,11 +661,14 @@
             </div>
             <div class="buttons">
                 <a class="btn primary" href="#/profilo/${encodeURIComponent(user.username)}">${icon("user")}Profilo pubblico</a>
+                <a class="btn" href="#/amici">${icon("users")}Amici</a>
+                <a class="btn" href="#/notifiche">${icon("bell")}Notifiche</a>
                 <button class="btn" data-action="profile">${icon("edit", 16)}Modifica profilo</button>
                 <button class="btn" data-action="password">${icon("lock", 16)}Password</button>
                 <button class="text-btn" data-action="logout">${icon("logout")}Esci</button>
             </div>
         </div>
+        ${events.showcase(entries)}
         <div id="training-profile"></div>
         <div class="section-title"><h2>${icon("swords", 24)}Le mie gare</h2></div>
         <div class="cards">${entries.map(c => card(c, true)).join("") ||
@@ -694,8 +729,17 @@
                 </div>
                 <label>Oppure carica una foto<input type="file" name="avatar" accept="image/png,image/jpeg,image/webp" required></label>
                 <p>PNG, JPEG o WebP fino a 2 MB. La foto viene ritagliata al centro e appare anche in classifica.</p>`, "Salva foto"],
-            join: ["Conferma iscrizione", `<p>Vuoi partecipare a <strong>${esc(contest?.title)}</strong> come <strong>${esc(user?.username)}</strong>?</p>${enrollment}`,
-                "Conferma iscrizione"],
+            tournament: [contest ? "Formato e iscrizioni" : "Crea torneo", events.tournamentFields(contest),
+                contest ? "Salva impostazioni" : "Crea torneo"],
+            invite: ["Invita in squadra", contest ? `<input type="hidden" name="contest" value="${esc(contest.name)}">
+                <input type="hidden" name="application" value="${contest.application?.id}">
+                <input type="hidden" name="action" value="invite">${events.inviteFields(contest)}` : "", "Invia inviti"],
+            join: [contest?.teamSize > 1 ? "Crea squadra" : "Richiedi iscrizione",
+                `<p>${esc(contest?.title)} · ${esc(user?.username)}</p>
+                ${contest?.teamSize > 1 ? `<input type="hidden" name="contest" value="${esc(contest.name)}">
+                    <label>Nome squadra<input name="teamName" maxlength="48" required></label>${events.inviteFields(contest)}` : enrollment}
+                <p>La richiesta resterà in attesa dell’approvazione di un amministratore.</p>`,
+                contest?.teamSize > 1 ? "Crea squadra e invita" : "Invia richiesta"],
             enroll: ["Aggiungi partecipante", `<p>Iscrivi un account MagiCP a <strong>${esc(contest?.title)}</strong>. Potrà leggere i problemi durante la gara e comparirà in classifica.</p>
                 ${field("username", "Nome utente del partecipante", "text", "", "off", "required maxlength=50")}${enrollment}`, "Iscrivi partecipante"],
         };
@@ -706,7 +750,7 @@
             <h2 id="modal-title">${title}</h2>
             ${auth ? `<p class="auth-text">${signup ? "Partecipa alle gare e inizia ad allenarti." :
                 "Ritrova le tue gare, gli invii e i progressi."}</p>` : ""}
-            <form method="post" data-endpoint="${action}">
+            <form method="post" data-endpoint="${action === "invite" ? "applications" : action}">
                 ${fields}<p class="error" role="alert" hidden></p>
                 <button class="btn primary" type="submit">${submit}${icon(auth ? "arrow" : "check")}</button>
                 ${action === "avatar" && user?.avatar ? '<button class="text-btn" type="submit" name="remove" formnovalidate>Rimuovi foto</button>' : ""}
@@ -714,6 +758,16 @@
             ${signup ? '<button class="link" data-action="login">Hai già un account? Accedi</button>' : ""}
             ${action === "login" && catalog.registrationEnabled ? '<button class="link" data-action="register">Crea un account</button>' : ""}`;
         if (!modal.open) modal.showModal();
+        const form = $("form", modal);
+        events.suggestFriends(form);
+        if (action === "tournament") {
+            form.elements.format.onchange = () => {
+                const solo = form.elements.format.value === "solo";
+                $(".team-options", form).hidden = solo;
+                form.elements.namedItem("size").disabled = solo;
+            };
+            form.elements.format.onchange();
+        }
         modal.scrollTop = 0;
         $("form input:not([type=hidden]), form select, form button", modal)?.focus({preventScroll: true});
         if (action === "username") {
@@ -808,6 +862,18 @@
         const form = event.target;
         const endpoint = form.dataset.endpoint;
         const values = new FormData(form);
+        if (endpoint === "medals") {
+            const awards = form.awards();
+            if (!awards) return;
+            for (const key of [...values.keys()]) if (key.startsWith("award-")) values.delete(key);
+            values.set("awards", awards);
+        }
+        if (endpoint === "tournament") {
+            if (values.get("format") === "solo") values.set("size", "1");
+            for (const key of ["start", "stop"]) {
+                if (values.has(key)) values.set(key, new Date(values.get(key)).toISOString());
+            }
+        }
         if (endpoint === "banner" && values.get("mode") !== "upload") {
             if (values.get("mode") === "current") return modal.close();
             values.delete("banner");
@@ -837,11 +903,13 @@
             await loadCatalog();
             draw();
             const c = byId(resume);
-            if (c?.registrationOpen && !c.registered) {
+            if (result.contestId) location.hash = `#/gara/${result.contestId}`;
+            if (c?.registrationOpen && !c.registered && !c.application) {
                 pendingJoin = null;
                 openForm("join", c);
             } else {
-                toast({login: "Accesso effettuato", register: "Account creato", join: "Iscrizione confermata",
+                toast({login: "Accesso effettuato", register: "Account creato", join: "Richiesta inviata · In attesa",
+                    tournament: "Torneo salvato", applications: "Inviti inviati", medals: "Medaglie pubblicate",
                     enroll: "Partecipante iscritto", banner: "Banner aggiornato",
                     username: "Username aggiornato",
                     password: "Password aggiornata", profile: "Dati aggiornati", avatar: "Foto aggiornata"}[endpoint]);
@@ -879,6 +947,8 @@
             case "archivio": list(true); break;
             case "gara": contestDetail(byId(id)); break;
             case "classifiche": standings(id); break;
+            case "amici":
+            case "notifiche": events.social(name); break;
             case "training":
             case "pubblica":
             case "rank": training.render(name, id); break;
@@ -946,7 +1016,8 @@
     window.addEventListener("hashchange", () => {
         if (location.hash === "#content") return;
         modal.close();
-        draw();
+        if (["notifiche", "gara", "profilo"].includes(route()[0]) && catalog?.user) refresh();
+        else draw();
         window.scrollTo(0, 0);
         content.focus({preventScroll: true});
     });
@@ -959,9 +1030,13 @@
         $, content, modal, page, closeButton, esc, request, avatar, adminBadge, searchField,
         select, icon, empty, failure, toast, loadCatalog, draw, openForm, currentUser: () => catalog.user
     });
+    const events = createEvents({
+        $, modal, page, closeButton, esc, request, avatar, icon, empty, failure, toast,
+        refresh, byId, cover, currentUser: () => catalog.user, day, drawAccount, catalog: () => catalog
+    });
     const profiles = createProfiles({
         content, esc, request, avatar, adminBadge, icon, failure,
-        currentUser: () => catalog.user, tier: training.tier
+        currentUser: () => catalog.user, tier: training.tier, events
     });
     $(".theme").innerHTML = icon("sun", 21) + icon("moon", 20);
     $(".menu").innerHTML = icon("menu", 22) + icon("close", 22);

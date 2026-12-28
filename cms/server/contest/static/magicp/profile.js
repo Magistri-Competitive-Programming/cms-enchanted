@@ -53,7 +53,7 @@ function createProfiles(options) {
                            <progress aria-label="Verso ${esc(next.name)}" value="${competitions.points}" max="${next.points}"></progress>`
                         : "Rank massimo raggiunto"}</a>
                 </div>
-                ${own ? `<a href="#/profilo" class="btn glass">${icon("user")} Gestisci profilo</a>` : ""}
+                ${own ? `<a href="#/profilo" class="btn glass">${icon("user")} Gestisci profilo</a>` : options.events?.profileAction(data) || ""}
             </div>
             ${data.bio || social ? `<div class="player-about">
                 ${data.bio ? `<p dir="auto">${esc(data.bio)}</p>` : ""}
@@ -157,7 +157,8 @@ function createProfiles(options) {
             <a href="#/archivio" class="link">Archivio ${icon("arrow", 16)}</a></h2>
             ${history.length ? `${trend(history, data.competitions.points)}
                 ${history.map(race => `<a class="player-race" href="#/classifiche/${encodeURIComponent(race.id)}">
-                    <div><strong>${esc(race.title)}</strong><small>${dateLabel.format(new Date(race.date))}</small></div>
+                    <div><strong>${esc(race.title)} ${options.events?.medal(race.medal, true) || ""}</strong>
+                        <small>${dateLabel.format(new Date(race.date))}${race.team ? " · " + esc(race.team) : ""}</small></div>
                     <div data-rank="${esc(race.rank)}"><strong>${place(race.rank)}</strong> <small>su ${race.participants}</small></div>
                     <strong>${number(race.points)} pt</strong>${icon("next")}
                 </a>`).join("")}` : "<p>Ancora nessun risultato nelle gare concluse.</p>"}
@@ -174,7 +175,7 @@ function createProfiles(options) {
             const data = await request(`profile/${encodeURIComponent(decodeURIComponent(id))}`);
             if (!target.isConnected) return;
             document.title = `${data.username} · MagiCP`;
-            target.innerHTML = `${identity(data)}${activity(data)}${trainingStats(data.training)}${contests(data)}`;
+            target.innerHTML = `${identity(data)}${options.events?.showcase(data.history) || ""}${activity(data)}${trainingStats(data.training)}${contests(data)}`;
             const grid = target.querySelector(".player-calendar");
             grid.scrollLeft = grid.scrollWidth;
             const label = target.querySelector("[data-summary]");

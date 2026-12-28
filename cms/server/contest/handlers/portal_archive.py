@@ -12,12 +12,13 @@ from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
 
 from cms import config
 from cms.db import Contest, Group, Participation, Session, Task, Team, User
-from cms.db.user import contest_banners, training_problems
+from cms.db.user import contest_banners, contest_medals, training_problems
 from cms.server.contest.authentication import registration_open
 from cms.server.contest.phase_management import compute_actual_phase
 from cms.server.contest.standings import Standing, StandingsCache
 from .base import BaseHandler
 from .portal_account import account_data, avatar_urls, is_portal_admin, portal_admin_names, portal_user
+from .portal_events import event_catalog, inbox_count
 from .training_contest import TRAINING_CONTEST
 
 
@@ -167,11 +168,16 @@ def catalog(session: Session, user: User | None, now: datetime) -> list[dict]:
     task_counts = dict(session.query(Task.contest_id, func.count(Task.id))
                        .group_by(Task.contest_id).all())
     admin = is_portal_admin(user)
+    sizes, pending, mine = event_catalog(session, user, admin)
     registrations = {}
+    medals = {}
     if user is not None:
         entries = (session.query(Participation).filter(Participation.user_id == user.id)
                    .options(joinedload(Participation.group)))
         registrations = {p.contest_id: p for p in entries}
+        medals = dict(session.query(Participation.contest_id, contest_medals.c.medal)
+                      .join(contest_medals, contest_medals.c.participation_id == Participation.id)
+                      .filter(Participation.user_id == user.id, ~Participation.hidden).all())
 
     contests = []
     records = _contests(session).all()
@@ -194,6 +200,10 @@ def catalog(session: Session, user: User | None, now: datetime) -> list[dict]:
             "tasks": task_counts.get(contest.id, 0),
             "problems": problems.get(contest.id, []),
             "registered": registration is not None,
+            "teamSize": sizes.get(contest.id, 1),
+            "application": mine.get(contest.id),
+            "pendingCount": pending.get(contest.id, 0),
+            "medal": medals.get(contest.id) if mode != "disabled" and now > deadline else None,
             "registrationOpen": registration_open(contest, now),
             "banner": banners.get(contest.id),
             "canEnroll": admin and now <= contest.main_group.stop,
@@ -220,6 +230,7 @@ class PortalCatalogHandler(BaseHandler):
             "rankingMode": archive_mode(),
             "contests": contests,
             "teams": teams,
+            "notifications": inbox_count(self.sql_session, user, self.timestamp),
         })
 
 
@@ -246,6 +257,12 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
         rows = rows[(page - 1) * 5:page * 5]
     avatars = avatar_urls(handler, (row.username for row in rows))
     admins = portal_admin_names(handler.sql_session)
+    medals = {}
+    if isinstance(board_id, int) and not live:
+        medals = dict(handler.sql_session.query(User.username, contest_medals.c.medal)
+                      .select_from(Participation).join(Participation.user)
+                      .join(contest_medals, contest_medals.c.participation_id == Participation.id)
+                      .filter(Participation.contest_id == board_id, ~Participation.hidden).all())
     entries = []
     for row in rows:
         entry = {
@@ -256,6 +273,10 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
             "scores": row.scores,
             "total": row.total,
         }
+        if row.team:
+            entry.update(team=row.team, members=list(row.names), admin=False, avatar=None)
+        if row.username in medals:
+            entry["medal"] = medals[row.username]
         if events is not None:
             entry["events"] = events[row.username]
             entry["tier"] = account_tier(row.total)
@@ -340,13 +361,15 @@ def competition_results(session: Session, now: datetime, cache: StandingsCache,
         if board.positions.keys() != visible[contest.id]:
             board = cache.get_for_archive(contest, public=mode == "public")
         for row in board.rows:
-            scores[row.username] += Decimal(str(row.total))
-            events[row.username] += 1
-            if row.username == username:
+            for name in row.names:
+                scores[name] += Decimal(str(row.total))
+                events[name] += 1
+            if username in row.names:
                 history.append({
                     "id": contest.id, "title": contest.description or contest.name,
                     "date": contest.main_group.start.isoformat() + "Z",
                     "participants": len(board.rows), "rank": row.rank, "points": row.total,
+                    "team": row.team,
                 })
 
     precision = max(contest.score_precision for contest in contests)

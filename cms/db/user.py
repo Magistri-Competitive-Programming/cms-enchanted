@@ -448,6 +448,51 @@ class Participation(Base):
         back_populates="participation")
 
 
+# A tournament roster belongs to one event. The existing CMS Team is a
+# global affiliation (e.g. country) and does not determine scoring.
+tournaments = Table(
+    "tournaments", metadata,
+    Column("contest_id", Integer, ForeignKey(Contest.id, ondelete="CASCADE"), primary_key=True),
+    Column("team_size", Integer, nullable=False),
+)
+
+applications = Table(
+    "contest_applications", metadata,
+    Column("id", Integer, primary_key=True),
+    Column("contest_id", Integer, ForeignKey(Contest.id, ondelete="CASCADE"), nullable=False),
+    Column("captain_id", Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False),
+    Column("team_name", Unicode(48)),
+    Column("affiliation_id", Integer, ForeignKey(Team.id, ondelete="SET NULL")),
+    Column("approved", Boolean, nullable=False, default=False),
+    UniqueConstraint("contest_id", "captain_id"),
+    UniqueConstraint("contest_id", "team_name"),
+)
+
+roster = Table(
+    "contest_roster", metadata,
+    Column("application_id", Integer, ForeignKey(applications.c.id, ondelete="CASCADE"), primary_key=True),
+    Column("user_id", Integer, ForeignKey(User.id, ondelete="CASCADE"), primary_key=True, index=True),
+    Column("confirmed", Boolean, nullable=False),
+    Column("seen", Boolean, nullable=False, default=False),
+)
+
+friendships = Table(
+    "friendships", metadata,
+    Column("first_id", Integer, ForeignKey(User.id, ondelete="CASCADE"), primary_key=True),
+    Column("second_id", Integer, ForeignKey(User.id, ondelete="CASCADE"), primary_key=True),
+    Column("sender_id", Integer, nullable=False),
+    Column("accepted", Boolean, nullable=False, default=False),
+)
+
+contest_medals = Table(
+    "contest_medals", metadata,
+    Column("participation_id", Integer, ForeignKey(Participation.id, ondelete="CASCADE"), primary_key=True),
+    Column("medal", String(12), nullable=False),
+)
+
+PORTAL_EVENT_TABLES = (tournaments, applications, roster, friendships, contest_medals)
+
+
 class Message(Base):
     """Class to store a private message from the managers to the
     user.

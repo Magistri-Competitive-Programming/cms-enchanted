@@ -53,7 +53,7 @@ Il cambio di immagine lascia intatto il database e non annulla migrazioni.
 ## Banner delle gare
 
 Con un account in `portal_admins`, apri **Gare → dettaglio gara → Modifica banner**.
-Puoi selezionare una delle sei illustrazioni, ripristinare la scelta automatica
+Puoi selezionare una delle dodici illustrazioni, ripristinare la scelta automatica
 o caricare un PNG, JPEG o WebP statico fino a 2 MiB. Dopo **Salva banner**
 la copertina è pubblica anche in archivio. Il CMS conserva la scelta o il
 WebP ottimizzato nel database e non modifica i risultati della gara.
@@ -230,11 +230,20 @@ Un identificativo numerico apre direttamente la singola gara.
   orario, assegna i problemi e scegli un dataset attivo per ognuno. Verifica
   che i test pubblici attribuiscano i punti previsti per la diretta. Con
   `ranking_mode = "public"` e soli test privati si possono vedere tutti zeri.
-- Abilita `allow_registration` per permettere l'iscrizione dal portale fino
-  alla fine del gruppo principale. Se hai configurato squadre, ogni iscritto
-  deve sceglierne una. Eventuali password specifiche della gara e vincoli IP
-  restano validi.
-- Per una gara a inviti lascia disattivato `allow_registration`. Accedi al
+- Con **Gare → Crea torneo** puoi anche creare la gara dal portale.
+  Configura problemi e dataset dal pannello CMS. In **Formato e iscrizioni**
+  puoi aprire o chiudere le richieste e scegliere il formato prima della prima iscrizione.
+  L'admin conferma con **Accetta** nella scheda della gara. Fino a quel momento
+  la richiesta resta in attesa e non dà accesso alla prova.
+- Nei tornei a squadre il capitano invita gli altri componenti per username
+  o tramite gli amici. Ogni invitato conferma dalla campanella **Notifiche**.
+  L'admin può accettare il team quando tutti hanno confermato. Ciascuno usa
+  il proprio account e per ogni problema vale il miglior punteggio fra i membri.
+- Dalla classifica finale pubblicata scegli **Assegna medaglie**. Imposta
+  le quantità, premi **Applica quantità** e controlla i pari merito. Puoi cambiare
+  ogni riga o scegliere **Nessuna**. **Pubblica medaglie** aggiorna la classifica
+  e il medagliere di ogni premiato, inclusi tutti i membri delle squadre.
+- Per una gara individuale a inviti lascia disattivato `allow_registration`. Accedi al
   portale con un account fidato indicato in `portal_admins`, apri la gara
   e scegli **Aggiungi partecipante**. Inserisci il nome utente di un
   account CMS esistente. Se hai configurato

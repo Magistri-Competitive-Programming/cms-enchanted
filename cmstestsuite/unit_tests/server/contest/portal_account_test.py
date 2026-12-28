@@ -3,6 +3,7 @@
 """MagiCP account HTTP tests against the isolated CMS test database."""
 
 import ipaddress
+import json
 import unittest
 from datetime import datetime, timedelta
 from io import BytesIO
@@ -24,8 +25,9 @@ from cms.server.contest.handlers.communication import CommunicationHandler
 from cms.server.contest.handlers.main import LoginHandler, RegistrationHandler, RankingStatusHandler
 from cms.server.contest.handlers.portal_account import PORTAL_ACCOUNT_HANDLERS, PORTAL_COOKIE
 from cms.server.contest.handlers.portal_archive import PORTAL_ARCHIVE_HANDLERS
+from cms.server.contest.handlers.portal_events import PORTAL_EVENT_HANDLERS
 from cms.server.contest.handlers.training_contest import TRAINING_CONTEST, TRAINING_CONTEST_HANDLERS
-from cms.server.contest.standings import Standing, Standings
+from cms.server.contest.standings import Standing, Standings, StandingsCache
 from cmscommon.constants import SCORE_MODE_MAX
 from cmscommon.crypto import build_password, validate_password
 from cmstestsuite.unit_tests.databasemixin import DatabaseMixin
@@ -55,7 +57,8 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
              (r"/([^/]+)/login", LoginHandler),
              (r"/([^/]+)/communication", CommunicationHandler),
              (r"/([^/]+)/ranking/status", RankingStatusHandler),
-             *PORTAL_ACCOUNT_HANDLERS, *PORTAL_ARCHIVE_HANDLERS, *TRAINING_CONTEST_HANDLERS],
+             *PORTAL_ACCOUNT_HANDLERS, *PORTAL_ARCHIVE_HANDLERS, *PORTAL_EVENT_HANDLERS,
+             *TRAINING_CONTEST_HANDLERS],
             xsrf_cookies=True, cookie_secret=self.secret)
         app.service = SimpleNamespace(
             contest_id=None, translations={"en": DEFAULT_TRANSLATION},
@@ -304,10 +307,13 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         fields = {"username": "Alice_24", "currentPassword": self.credentials["password"]}
         self.post("username", 401, **fields)
         original = self.register()["user"]
-        cookie = self.client.get_cookie(PORTAL_COOKIE).decoded_value
         self.post("profile", bio="Ciao", **self.fields)
         avatar = self.post("avatar", preset="2")["user"]["avatar"]
-        self.post("join", contest="winter")
+        application = self.post("join", contest="winter")["application"]
+        self.staff_login()
+        self.post("applications", action="approve", application=application, contest="winter")
+        self.post("login", **self.credentials)
+        cookie = self.client.get_cookie(PORTAL_COOKIE).decoded_value
         self.assertTrue(self.post("enter", contest="winter")["entered"])
         self.post("username", 403, _xsrf="invalid", **fields)
         self.post("username", 403, username="new", currentPassword="bad")
@@ -357,7 +363,8 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.post("banner", 403, **fields)
         self.staff_login()
         self.post("banner", 403, _xsrf="invalid", **fields)
-        self.post("banner", 400, contest="winter", mode="6")
+        self.post("banner", contest="winter", mode="6")
+        self.post("banner", 400, contest="winter", mode="12")
         self.post("banner", 400, contest="winter", mode="upload",
                   banner=(BytesIO(b"<svg/>"), "bad.png"))
 
@@ -423,8 +430,14 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.post("join", 403, contest="past", team="IT")
         self.post("join", 400, contest="winter")
         self.post("join", 400, contest="winter", team="XX")
-        self.post("join", contest="winter", team="IT")
+        application = self.post("join", contest="winter", team="IT")["application"]
         self.post("join", 409, contest="winter", team="IT")
+        self.assertFalse(self.post("enter", contest="winter")["entered"])
+        self.post("applications", 403, action="approve", application=application, contest="winter")
+        self.staff_login()
+        self.post("applications", action="approve", application=application, contest="winter")
+        self.post("login", **self.credentials)
+        self.assertTrue(self.native_get(self.prefix + "inbox").json["requests"][0]["approved"])
         participation = self.session.query(Participation).one()
         self.assertEqual(participation.group, contest.main_group)
         self.assertEqual(participation.team.code, "IT")
@@ -439,6 +452,32 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.assertEqual(task_list.json, {"tasks": []})
         self.post("logout")
         self.assert_no_contest_session()
+
+    def test_team_invite_approval_and_medal(self):
+        self.client.application.service.standings_cache = StandingsCache()
+        self.enterContext(patch.multiple(config.contest_web_server,
+                                         public_archive=True, ranking_mode="public"))
+        self.staff_login()
+        self.post("tournament", title="Coppa", code="cup", size=2, registration="open",
+                  start="2025-01-01T10:00:00Z", stop="2099-01-01T12:00:00Z")
+        self.register()
+        self.post("friendship", username="staff", action="send")
+        app = self.post("join", contest="cup", teamName="Pixel", invitees="staff")["application"]
+        self.post("login", username="staff", password="StaffPass")
+        self.assertEqual(self.native_get(self.prefix + "catalog").json["notifications"], 2)
+        self.post("friendship", username="alice", action="accept")
+        self.post("applications", 409, contest="cup", action="approve", application=app)
+        self.post("applications", contest="cup", action="accept", application=app)
+        self.post("applications", contest="cup", action="approve", application=app)
+        contest = self.session.query(Contest).filter_by(name="cup").one()
+        contest.main_group.stop = datetime(2025, 1, 1, 11)
+        self.session.commit()
+        self.post("medals", contest="cup", awards=json.dumps([
+            {"names": ["alice", "staff"], "rank": 1, "medal": "gold"}]))
+        for username in ("staff", "alice"):
+            result = self.native_get(self.prefix + "profile/" + username).json
+            self.assertEqual(result["history"][0]["medal"], "gold")
+            self.assertEqual(result["history"][0]["team"], "Pixel")
 
     def test_staff_enrollment_permissions(self):
         contest = self.add_contest(name="private", allow_registration=False)
