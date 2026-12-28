@@ -12,7 +12,6 @@ import unicodedata
 from sqlalchemy import func
 from sqlalchemy.orm import aliased, joinedload
 
-from cms import config
 from cms.db import (
     Contest, Dataset, Participation, Session, Submission, SubmissionResult,
     Task, Testcase, User,
@@ -20,7 +19,9 @@ from cms.db import (
 from cms.db.user import training_problems, training_tags
 from cms.server.contest.standings import StandingsCache
 from .base import BaseHandler
-from .portal_account import AccountError, AccountHandler, avatar_urls, is_portal_admin, portal_user
+from .portal_account import (
+    AccountError, AccountHandler, avatar_urls, is_portal_admin, portal_admin_filter, portal_user,
+)
 from .portal_archive import (
     EXPERT, TIERS, account_tier, competition_totals, contest_totals, eligible_sources,
 )
@@ -99,10 +100,10 @@ def _points(score: float, maximum: float, value: int) -> int:
     return int(Decimal(str(score)) * value / Decimal(str(maximum)))
 
 
-def _entrant(name: str, contest_points: float) -> dict:
+def _entrant(name: str, contest_points: float, admin: bool) -> dict:
     return {
         "username": name, "rank": None, "points": 0, "solved": 0, "attempted": 0,
-        "admin": name in config.contest_web_server.portal_admins,
+        "admin": admin,
         "tier": account_tier(contest_points), "contestPoints": contest_points, "badges": [],
     }
 
@@ -122,10 +123,11 @@ def training_data(session: Session, user: User | None, now: datetime,
              .order_by(Task.id.desc()).all())
     ids = [task.id for task, _ in tasks]
     best = _scores(session, ids)
-    names = [name for name, in training_roster(session).filter(Participation.hidden.isnot(True))]
+    roster = (training_roster(session).add_columns(portal_admin_filter(session))
+              .filter(Participation.hidden.isnot(True)).all())
     if contest_points is None:
         contest_points = {}
-        if user or names:
+        if user or roster:
             contest_points, _, _ = competition_totals(session, now, cache or StandingsCache())
     tags = defaultdict(list)
     if ids:
@@ -135,7 +137,7 @@ def training_data(session: Session, user: User | None, now: datetime,
             tags[task_id].append(tag)
 
     problems = []
-    entrants = {name: _entrant(name, contest_points.get(name, 0)) for name in names}
+    entrants = {name: _entrant(name, contest_points.get(name, 0), admin) for name, admin in roster}
     hard_solves = set()
     for task, source in tasks:
         maximum = _maximum(task)
@@ -183,7 +185,7 @@ def training_data(session: Session, user: User | None, now: datetime,
     me = None
     if user:
         me = entrants.get(user.username) or _entrant(
-            user.username, contest_points.get(user.username, 0))
+            user.username, contest_points.get(user.username, 0), is_portal_admin(user))
     admin = bool(me and me["admin"])
     return {
         "problems": problems, "ranking": ranking, "participantCount": len(entrants),

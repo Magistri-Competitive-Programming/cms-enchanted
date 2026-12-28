@@ -17,7 +17,7 @@ from cms.server.contest.authentication import registration_open
 from cms.server.contest.phase_management import compute_actual_phase
 from cms.server.contest.standings import Standing, StandingsCache
 from .base import BaseHandler
-from .portal_account import account_data, avatar_urls, is_portal_admin, portal_user
+from .portal_account import account_data, avatar_urls, is_portal_admin, portal_admin_names, portal_user
 from .training_contest import TRAINING_CONTEST
 
 
@@ -245,7 +245,7 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
         page = min(int(raw_page), max(1, (count + 4) // 5))
         rows = rows[(page - 1) * 5:page * 5]
     avatars = avatar_urls(handler, (row.username for row in rows))
-    admins = set(config.contest_web_server.portal_admins)
+    admins = portal_admin_names(handler.sql_session)
     entries = []
     for row in rows:
         entry = {

@@ -58,7 +58,7 @@ from cms.server.contest.communication import get_communications
 from cmscommon.crypto import hash_password, validate_password
 from cmscommon.datetime import make_datetime, make_timestamp
 from .contest import ContestHandler, api_login_required
-from .portal_account import PORTAL_COOKIE, clear_contest_sessions
+from .portal_account import PORTAL_COOKIE, clear_contest_sessions, username_available
 from ..phase_management import actual_phase_required
 
 
@@ -203,9 +203,7 @@ class RegistrationHandler(ContestHandler):
         password = hash_password(password)
 
         # Check if the username is available
-        tot_users = self.sql_session.query(User)\
-                        .filter(User.username == username).count()
-        if tot_users != 0 or username in config.contest_web_server.portal_admins:
+        if not username_available(self.sql_session, username):
             # HTTP 409: Conflict
             raise tornado.web.HTTPError(409)
 
@@ -345,15 +343,9 @@ class NotificationsHandler(ContestHandler):
 
         # Simple notifications
         notifications = self.service.notifications
-        username = participation.user.username
-        if username in notifications:
-            for notification in notifications[username]:
-                res.append({"type": "notification",
-                            "timestamp": make_timestamp(notification[0]),
-                            "subject": notification[1],
-                            "text": notification[2],
-                            "level": notification[3]})
-            del notifications[username]
+        for timestamp, subject, text, level in notifications.pop(participation.user_id, []):
+            res.append({"type": "notification", "timestamp": make_timestamp(timestamp),
+                        "subject": subject, "text": text, "level": level})
 
         self.write(json.dumps(res))
 

@@ -46,7 +46,9 @@ from werkzeug.middleware.shared_data import SharedDataMiddleware
 
 from cms import ConfigError, ServiceCoord, config
 from cms.db import SessionGen
-from cms.db.user import contest_banners, training_problems, training_tags, user_avatars, user_profiles
+from cms.db.user import (
+    contest_banners, portal_names, training_problems, training_tags, user_avatars, user_profiles,
+)
 from cms.io import WebService
 from cms.locale import get_translations
 from cms.server.contest.jinja2_toolbox import CWS_ENVIRONMENT
@@ -67,8 +69,8 @@ logger = logging.getLogger(__name__)
 SECONDS_IN_A_YEAR = 365 * 24 * 60 * 60
 
 
-def sync_portal_accounts():
-    """Upgrade existing multi-contest installations and reconcile CMS imports."""
+def sync_portal_accounts(*, names_only=False):
+    """Upgrade shared username reservations and reconcile multi-contest imports."""
     try:
         with SessionGen() as session:
             # Serialize schema checks across CWS shards and first publication.
@@ -78,7 +80,13 @@ def sync_portal_accounts():
             if not {"users", "tasks", "contests", "participations"} <= tables:
                 # The service can start before cmsInitDB finishes.
                 return
-            for table in (user_avatars, user_profiles, training_problems, training_tags, contest_banners):
+            if portal_names.name not in tables:
+                portal_names.create(bind=connection, checkfirst=True)
+            if names_only:
+                session.commit()
+                return
+            for table in (user_avatars, user_profiles, training_problems, training_tags,
+                          contest_banners):
                 if table.name not in tables:
                     table.create(bind=connection, checkfirst=True)
             enroll_training_users(session)
@@ -143,19 +151,18 @@ class ContestWebServer(WebService):
 
         self.jinja2_environment = CWS_ENVIRONMENT
 
-        if self.contest_id is None:
-            sync_portal_accounts()
-            if shard == 0:
-                # Portal signups are enrolled in their creation transaction.
-                # The recurring pass covers accounts added by admin tools.
-                self.add_timeout(sync_portal_accounts, None, 300)
+        sync_portal_accounts(names_only=self.contest_id is not None)
+        if self.contest_id is None and shard == 0:
+            # Portal signups are enrolled in their creation transaction.
+            # The recurring pass covers accounts added by admin tools.
+            self.add_timeout(sync_portal_accounts, None, 300)
 
-        # This is a dictionary (indexed by username) of pending
+        # This is a dictionary (indexed by user ID) of pending
         # notification. Things like "Yay, your submission went
         # through.", not things like "Your question has been replied",
-        # that are handled by the db. Each username points to a list
+        # that are handled by the db. Each user ID points to a list
         # of tuples (timestamp, subject, text, level).
-        self.notifications: dict[str, list[tuple[datetime, str, str, str]]] = {}
+        self.notifications: dict[int, list[tuple[datetime, str, str, str]]] = {}
 
         # Retrieve the available translations.
         self.translations = get_translations()
@@ -171,18 +178,16 @@ class ContestWebServer(WebService):
             must_be_present=ranking_enabled)
 
     def add_notification(
-        self, username: str, timestamp: datetime, subject: str, text: str, level: str
+        self, user_id: int, timestamp: datetime, subject: str, text: str, level: str
     ):
         """Store a new notification to send to a user at the first
         opportunity (i.e., at the first request fot db notifications).
 
-        username: the user to notify.
+        user_id: the user to notify.
         timestamp: the time of the notification.
         subject: subject of the notification.
         text: body of the notification.
         level: one of NOTIFICATION_* (defined above)
 
         """
-        if username not in self.notifications:
-            self.notifications[username] = []
-        self.notifications[username].append((timestamp, subject, text, level))
+        self.notifications.setdefault(user_id, []).append((timestamp, subject, text, level))

@@ -250,6 +250,18 @@ Un identificativo numerico apre direttamente la singola gara.
 
 ## Profilo pubblico
 
+Da **Il mio profilo → Cambia username** inserisci il nuovo nome e conferma
+con la password attuale. Puoi usare da 1 a 50 lettere ASCII, cifre, trattini
+e underscore. I nomi precedenti restano riservati allo stesso account anche
+con maiuscole diverse. Per accedere usa il nuovo nome, rispettando le
+maiuscole. Aggiorna i link al profilo e rientra dal portale nelle gare
+già aperte. Iscrizioni, invii, punti, rank e dati del profilo restano invariati.
+
+Se cambi il nome di un amministratore dal portale, mantieni in `portal_admins`
+il nome configurato al momento del cambio. Il portale lo associa all'ID dello
+stesso account. Rimuovi la voce per revocare il ruolo. Il login del pannello
+amministrativo CMS resta separato.
+
 In `#/profilo` puoi modificare la bio (fino a 500 caratteri) e indicare i
 nomi utente su GitHub, Instagram, Olinfo, YouTube, Codeforces e Discord.
 Inserisci solo il nome utente, con o senza `@`, e svuota il campo per

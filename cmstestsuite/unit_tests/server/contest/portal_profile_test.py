@@ -38,6 +38,31 @@ class TestPortalProfile(DatabaseMixin, unittest.TestCase):
         self.delete_data()
         super().tearDown()
 
+    def test_rename_keeps_cached_scores_and_public_history(self):
+        self.add_participation(contest=self.add_contest(name=TRAINING_CONTEST), user=self.user)
+        self.closed(80, 2)
+        self.session.commit()
+        before = profile_statistics(self.session, self.user, self.now, self.cache)
+        self.assertEqual(before["competitions"]["points"], 80)
+        app = WSGIApplication([("/", TokenHandler), *PORTAL_ACCOUNT_HANDLERS],
+                              xsrf_cookies=True, cookie_secret=b"profile-test-only")
+        app.service = SimpleNamespace(
+            contest_id=None, translations={"en": DEFAULT_TRANSLATION},
+            static_file_hasher=Mock(), standings_cache=self.cache)
+        client = Client(app)
+        token = client.get("/").data.decode()
+        client.post("/magicp/portal/login", data={
+            "_xsrf": token, "username": "ada", "password": "Test-123"})
+        response = client.post("/magicp/portal/username", data={
+            "_xsrf": token, "username": "Ada-2", "currentPassword": "Test-123"})
+        self.assertEqual(response.status_code, 200, response.data)
+        self.session.refresh(self.user)
+        after = profile_statistics(self.session, self.user, self.now, self.cache)
+        self.assertEqual(self.user.username, "Ada-2")
+        self.assertEqual(before, after)
+        self.assertEqual(client.get("/magicp/portal/profile/ada").status_code, 404)
+        self.assertEqual(client.get("/magicp/portal/profile/Ada-2").json["username"], "Ada-2")
+
     def test_profile_http_and_optional_fields(self):
         self.session.commit()
         app = WSGIApplication([("/", TokenHandler), *PORTAL_ACCOUNT_HANDLERS],

@@ -141,6 +141,20 @@ ALTER TABLE submissions ADD CONSTRAINT submissions_override_time_limit_check CHE
 ALTER TABLE submissions ADD CONSTRAINT submissions_override_mem_limit_check CHECK (override_mem_limit > 0);
 ALTER TABLE submissions ADD CONSTRAINT submissions_override_mem_limit_check1 CHECK (MOD(override_mem_limit, 1048576) = 0);
 
+-- Reserved usernames follow the original account across portal renames.
+CREATE TABLE portal_names (
+    username varchar PRIMARY KEY,
+    user_id integer NOT NULL REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    admin_key boolean NOT NULL
+);
+
+CREATE TABLE contest_banners (
+    contest_id integer PRIMARY KEY REFERENCES contests(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    preset integer,
+    token varchar(32) UNIQUE,
+    image bytea
+);
+
 -- MagiCP account images, kept outside portable contest exports.
 CREATE TABLE user_avatars (
     user_id integer PRIMARY KEY REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,

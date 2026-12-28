@@ -47,7 +47,9 @@ jobs:
             "$IMAGE:$GITHUB_SHA" bash -ec '
               wait-for-it -s -t 60 testdb:5432
               cmsInitDB
-              python -m pytest -q --import-mode=importlib /home/cmsuser/src/cmstestsuite/unit_tests/server/contest
+              python -m pytest -q --import-mode=importlib \
+                /home/cmsuser/src/cmstestsuite/unit_tests/server/contest \
+                /home/cmsuser/src/cmstestsuite/unit_tests/schema_diff_test.py
             '
 
       - name: Publish tested image and update latest

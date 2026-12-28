@@ -30,6 +30,20 @@
 }
 .portrait:hover .portrait-edit { background: var(--accent); color: var(--surface); }
 .personal p { margin-top: .2rem; }
+.personal .change-username { margin: .4rem 0; }
+.rename-preview {
+    display: flex;
+    align-items: center;
+    gap: .85rem;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    background: linear-gradient(110deg, var(--tint), var(--field));
+}
+.rename-preview .avatar { width: 3rem; height: 3rem; flex-shrink: 0; }
+.rename-preview small { display: block; color: var(--muted); margin-top: .25rem; }
+.rename-preview bdi { color: var(--accent); }
+#modal #handle-help { font-size: .8rem; margin-top: -.6rem; }
 .profile .buttons { gap: .55rem; }
 .profile-link { width: 100%; margin-top: 1.5rem; }
 #modal {

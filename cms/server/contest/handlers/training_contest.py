@@ -9,11 +9,11 @@ from sqlalchemy import and_, func, true
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import contains_eager
 
-from cms import TOKEN_MODE_DISABLED, config
+from cms import TOKEN_MODE_DISABLED
 from cms.db import Contest, Group, Participation, Session, Task, User
 from cms.db.user import training_problems
 from cmscommon.constants import SCORE_MODE_MAX
-from .portal_account import AccountError, AccountHandler, EnterHandler
+from .portal_account import AccountError, AccountHandler, EnterHandler, is_portal_admin
 
 
 TRAINING_CONTEST = "magicp_training"
@@ -153,7 +153,7 @@ def publish_problem(session: Session, source_id: int, now: datetime) -> tuple[st
 class PublishHandler(AccountHandler):
     def post(self):
         user = self.require_user()
-        if user.username not in config.contest_web_server.portal_admins:
+        if not is_portal_admin(user):
             raise AccountError(403, "Solo gli amministratori possono pubblicare problemi.")
         raw_id = self.get_body_argument("taskId", "")
         if not re.fullmatch(r"[1-9][0-9]{0,9}", raw_id) or int(raw_id) > 2_147_483_647:

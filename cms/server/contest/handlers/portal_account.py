@@ -14,14 +14,15 @@ from importlib.resources import files
 from io import BytesIO
 
 from PIL import Image, ImageOps
+from sqlalchemy import false, func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import load_only
 from tornado.web import HTTPError
 
 from cms import config
-from cms.db import Contest, Participation, Team, User
-from cms.db.user import PROFILE_SOCIALS, contest_banners, user_avatars, user_profiles
+from cms.db import Contest, Participation, Session, Team, User
+from cms.db.user import PROFILE_SOCIALS, contest_banners, portal_names, user_avatars, user_profiles
 from cms.server.contest.authentication import (
     authenticate_request, login_cookie, password_proof, registration_open,
     set_login_cookie,
@@ -74,8 +75,52 @@ def avatar_url(handler: BaseHandler, user: User) -> str | None:
     return avatar_urls(handler, [user.username]).get(user.username)
 
 
+def portal_admin_filter(session: Session):
+    """Resolve configured keys by account ID once their owners change name."""
+    configured = set(config.contest_web_server.portal_admins)
+    if not configured:
+        return false()
+    names = portal_names.c
+    bound = session.query(portal_names).filter(names.admin_key, names.username.in_(configured))
+    return (User.id.in_(bound.with_entities(names.user_id)) |
+            (User.username.in_(configured) & ~User.username.in_(bound.with_entities(names.username))))
+
+
+def portal_admin_names(session: Session) -> set[str]:
+    if not config.contest_web_server.portal_admins:
+        return set()
+    return {name for name, in session.query(User.username).filter(portal_admin_filter(session))}
+
+
 def is_portal_admin(user: User | None) -> bool:
-    return user is not None and user.username in config.contest_web_server.portal_admins
+    if user is None or not config.contest_web_server.portal_admins:
+        return False
+    session = user.sa_session
+    return (session.query(User.id).filter(User.id == user.id, portal_admin_filter(session))
+            .first() is not None)
+
+
+def username_available(session: Session, username: str, owner: User | None = None) -> bool:
+    """Serialize claims, including case variants, until the transaction commits."""
+    key = username.lower()
+    session.query(func.pg_advisory_xact_lock(func.hashtext("cms.username:" + key))).scalar()
+    names = portal_names.c
+    active = session.query(User.id).filter(func.lower(User.username) == key)
+    reserved = session.query(names.user_id).filter(func.lower(names.username) == key)
+    if owner is not None:
+        active = active.filter(User.id != owner.id)
+        reserved = reserved.filter(names.user_id != owner.id)
+    if active.first() or reserved.first():
+        return False
+    for admin in config.contest_web_server.portal_admins:
+        if admin.lower() == key:
+            # A configured name is never claimable, even before its first login.
+            if owner is None:
+                return False
+            if owner.username != admin and not session.query(names.user_id).filter(
+                    names.username == admin, names.user_id == owner.id, names.admin_key).first():
+                return False
+    return True
 
 
 def public_fields(handler: BaseHandler, user: User) -> dict:
@@ -204,6 +249,12 @@ class AccountHandler(BaseHandler):
             raise AccountError(400, "Inserisci un indirizzo email valido, massimo 50 caratteri.")
         return {"first_name": first, "last_name": last, "email": email or None}
 
+    def new_username(self) -> str:
+        username = self.get_body_argument("username", "", strip=False)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", username):
+            raise AccountError(400, "Usa da 1 a 50 lettere latine, numeri, trattini o underscore.")
+        return username
+
     def new_password(self) -> str:
         password = self.get_body_argument("password", "", strip=False)
         if not 8 <= len(password) <= 50 or len(password.encode()) > 72:
@@ -238,10 +289,8 @@ class AccountRegisterHandler(AccountHandler):
 
         if not config.contest_web_server.portal_registration:
             raise AccountError(403, "La creazione di nuovi account è disabilitata.")
-        username = self.get_body_argument("username", "")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,50}", username):
-            raise AccountError(400, "Usa lettere, numeri, trattini o underscore per il nome utente.")
-        if username in config.contest_web_server.portal_admins:
+        username = self.new_username()
+        if not username_available(self.sql_session, username):
             raise AccountError(409, "Nome utente già in uso.")
         fields = self.profile_fields()
         user = User(username=username, password=self.new_password(), **fields)
@@ -314,6 +363,44 @@ class PublicProfileHandler(AccountHandler):
                 and not on_live_board(self.sql_session, user, self.timestamp)):
             raise AccountError(404, "Profilo non disponibile.")
         self.write({**fields, **stats})
+
+
+class UsernameHandler(AccountHandler):
+    def post(self):
+        user = self.require_user()
+        username = self.new_username()
+        current = self.get_body_argument("currentPassword", "", strip=False)
+        if not _password_matches(user, current):
+            raise AccountError(403, "La password attuale non è corretta.")
+        session = self.sql_session
+        # A concurrent rename or password change may have invalidated this login.
+        session.refresh(user, with_for_update=True)
+        if portal_user(self) is None:
+            raise AccountError(401, "Sessione scaduta. Accedi di nuovo.")
+        if username == user.username:
+            raise AccountError(400, "Scegli un nome diverso da quello attuale.")
+        if not username_available(session, username, user):
+            raise AccountError(409, "Nome utente già in uso o riservato.")
+        previous = user.username
+        admin_key = previous in config.contest_web_server.portal_admins
+        try:
+            # Keep the old public name unavailable to other accounts. An admin
+            # binding only grants access while its key remains in portal_admins.
+            claim = insert(portal_names).values(
+                username=previous, user_id=user.id, admin_key=admin_key)
+            session.execute(claim.on_conflict_do_update(
+                index_elements=[portal_names.c.username],
+                set_={"admin_key": portal_names.c.admin_key | admin_key},
+                where=portal_names.c.user_id == user.id))
+            user.username = username
+            # A return to a previous username must not revive its portal cookies.
+            if len(current.encode()) <= 72:
+                user.password = hash_password(current)
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            raise AccountError(409, "Nome utente già in uso o riservato.") from None
+        self.sign_in(user)
 
 
 class PasswordHandler(AccountHandler):
@@ -484,6 +571,7 @@ PORTAL_ACCOUNT_HANDLERS = [
     (r"/magicp/portal/logout", AccountLogoutHandler),
     (r"/magicp/portal/profile", ProfileHandler),
     (r"/magicp/portal/profile/([A-Za-z0-9_-]+)", PublicProfileHandler),
+    (r"/magicp/portal/username", UsernameHandler),
     (r"/magicp/portal/password", PasswordHandler),
     (r"/magicp/portal/banner", BannerHandler),
     (r"/magicp/portal/banner/([a-f0-9]{32})", BannerImageHandler),

@@ -623,6 +623,7 @@
             <div class="account-cover" aria-hidden="true"></div>
             <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}<span class="portrait-edit">${icon("edit", 15)}</span></button>
             <div class="personal"><h2>${esc(user.username)} ${adminBadge(user)}</h2>
+                <button class="link change-username" data-action="username">${icon("edit", 15)}Cambia username</button>
                 <p>${esc(user.firstName)} ${esc(user.lastName)}</p>
                 ${user.email ? `<p>${esc(user.email)}</p>` : ""}
             </div>
@@ -666,6 +667,19 @@
             ${catalog.teams.length ? `<label>Squadra<select required name="team"><option value="">Scegli una squadra</option>
                 ${catalog.teams.map(team => `<option value="${esc(team.code)}">${esc(team.name)}</option>`).join("")}</select></label>` : ""}`;
         const forms = {
+            username: ["Cambia username", action === "username" ? `
+                <div class="rename-preview">
+                    ${avatar(user)}
+                    <div><strong id="new-handle">${esc(user.username)}</strong>
+                        <small>Profilo pubblico · ${esc(location.host)}/#/profilo/<bdi id="new-slug">${esc(user.username)}</bdi></small>
+                    </div>
+                </div>
+                ${field("username", "Nuovo username", "text", user.username, "username",
+                    'required maxlength="50" pattern="[A-Za-z0-9_\\-]+" autocapitalize="none" spellcheck="false" aria-describedby="handle-help"')}
+                <p id="handle-help">Puoi usare lettere A–Z, numeri, trattini e underscore. Il vecchio nome resterà riservato a te.</p>
+                ${field("currentPassword", "Password attuale", "password", "", "current-password", "required")}
+                <p>Usa il nuovo username al prossimo accesso. Punti, rank e invii restano sul tuo profilo. Se hai una gara aperta, rientra dal portale.</p>
+                ` : "", "Salva username"],
             banner: ["Banner della gara", action === "banner" ? bannerFields(contest) : "", "Salva banner"],
             login: ["Accedi a MagiCP", `${username}${field("password", "Password", "password", "", "current-password", "required")}`, "Accedi"],
             register: ["Crea il tuo account", `${username}${names}${newPassword}
@@ -702,6 +716,17 @@
         if (!modal.open) modal.showModal();
         modal.scrollTop = 0;
         $("form input:not([type=hidden]), form select, form button", modal)?.focus({preventScroll: true});
+        if (action === "username") {
+            const input = $("#field-username", modal);
+            input.oninput = () => {
+                $("#new-handle", modal).textContent = input.value || user.username;
+                $("#new-slug", modal).textContent = input.value || user.username;
+                input.setCustomValidity(input.value === user.username ? "Scegli un nome diverso da quello attuale." :
+                    input.validity.patternMismatch ? "Usa solo lettere A–Z, numeri, trattini o underscore." : "");
+            };
+            input.select();
+            input.oninput();
+        }
     }
 
     let previewUrl;
@@ -818,6 +843,7 @@
             } else {
                 toast({login: "Accesso effettuato", register: "Account creato", join: "Iscrizione confermata",
                     enroll: "Partecipante iscritto", banner: "Banner aggiornato",
+                    username: "Username aggiornato",
                     password: "Password aggiornata", profile: "Dati aggiornati", avatar: "Foto aggiornata"}[endpoint]);
             }
         } catch (error) {

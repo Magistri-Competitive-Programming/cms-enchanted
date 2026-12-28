@@ -59,6 +59,7 @@ from cms.server.contest.authentication import (
 )
 from cmscommon.datetime import get_timezone
 from .base import BaseHandler
+from .portal_account import portal_admin_names
 from .portal_archive import published_mode
 from .training_contest import TRAINING_CONTEST, visible_training
 from ..phase_management import compute_actual_phase
@@ -209,7 +210,7 @@ class ContestHandler(BaseHandler):
         training = self.contest.name == TRAINING_CONTEST
         ret["is_training"] = training
         ret["preview_only"] = os.environ.get("MAGICP_DEMO") == "1"
-        ret["portal_admins"] = config.contest_web_server.portal_admins
+        ret["portal_admins"] = portal_admin_names(self.sql_session)
         ret["ranking_mode"] = "disabled" if training else config.contest_web_server.ranking_mode
         # Multi-contest enrollment always goes through an authenticated
         # portal account. Existing participation logins still work directly.
@@ -336,7 +337,7 @@ class ContestHandler(BaseHandler):
         text = self._(text)
         if text_params is not None:
             text %= text_params
-        self.service.add_notification(self.current_user.user.username,
+        self.service.add_notification(self.current_user.user_id,
                                       self.timestamp, subject, text, level)
 
     def notify_success(

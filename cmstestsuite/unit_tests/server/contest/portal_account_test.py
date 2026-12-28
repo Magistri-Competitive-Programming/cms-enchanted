@@ -297,6 +297,57 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.post("logout")
         self.post("profile", 401, **self.fields)
 
+    def test_change_username(self):
+        self.add_contest(name="winter", allow_registration=True)
+        self.add_user(username="taken")
+        self.session.commit()
+        fields = {"username": "Alice_24", "currentPassword": self.credentials["password"]}
+        self.post("username", 401, **fields)
+        original = self.register()["user"]
+        cookie = self.client.get_cookie(PORTAL_COOKIE).decoded_value
+        self.post("profile", bio="Ciao", **self.fields)
+        avatar = self.post("avatar", preset="2")["user"]["avatar"]
+        self.post("join", contest="winter")
+        self.assertTrue(self.post("enter", contest="winter")["entered"])
+        self.post("username", 403, _xsrf="invalid", **fields)
+        self.post("username", 403, username="new", currentPassword="bad")
+        for invalid in ("", "alice", "../x", "a b", "a" * 51, " Alex"):
+            self.post("username", 400, **{**fields, "username": invalid})
+        for reserved in ("staff", "STAFF", "taken", "Taken"):
+            self.post("username", 409, **{**fields, "username": reserved})
+        renamed = self.post("username", **fields)["user"]
+        self.assertEqual(renamed["id"], original["id"])
+        self.assertEqual(renamed["username"], "Alice_24")
+        self.assertEqual(renamed["avatar"], avatar)
+        self.assertEqual(renamed["bio"], "Ciao")
+        self.assertFalse(renamed["admin"])
+        self.assert_no_contest_session()
+        self.assertTrue(self.post("enter", contest="winter")["entered"])
+        self.assertEqual(self.session.query(Participation).one().user_id, original["id"])
+        self.client.set_cookie(PORTAL_COOKIE, cookie)
+        self.post("profile", 401, **self.fields)
+        self.post("login", 401, **self.credentials)
+        self.register(409)
+        self.post("login", username="Alice_24", password=self.credentials["password"])
+        self.post("username", username="alice", currentPassword=self.credentials["password"])
+        self.client.set_cookie(PORTAL_COOKIE, cookie)
+        self.post("profile", 401, **self.fields)
+        self.assertEqual(self.post("login", **self.credentials)["user"]["id"], original["id"])
+
+    def test_admin_rename_follows_identity_until_config_revocation(self):
+        self.add_contest(name="winter")
+        self.session.commit()
+        self.staff_login()
+        for name in ("coach", "Coach24"):
+            account = self.post("username", username=name, currentPassword="StaffPass")["user"]
+            self.assertTrue(account["admin"])
+            self.post("banner", contest="winter", mode="0")
+        with patch.object(config.contest_web_server, "portal_admins", ()):
+            self.post("banner", 403, contest="winter", mode="0")
+        self.register()
+        for name in ("staff", "coach", "Coach24"):
+            self.post("username", 409, username=name, currentPassword=self.credentials["password"])
+
     def test_contest_banners(self):
         self.add_contest(name="winter")
         self.session.commit()

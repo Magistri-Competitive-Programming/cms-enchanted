@@ -206,8 +206,17 @@ class User(Base):
         back_populates="user")
 
 
-# Account images are separate from portable contest dumps and regular User
-# queries. Never load image data for a standings list or during grading.
+# Reserve former names for the account that used them.
+portal_names = Table(
+    "portal_names", metadata,
+    Column("username", String, primary_key=True),
+    Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",
+                                         ondelete="CASCADE"), nullable=False),
+    Column("admin_key", Boolean, nullable=False),
+)
+
+
+# Keep image data out of regular standings and grading queries.
 contest_banners = Table(
     "contest_banners", metadata,
     Column("contest_id", Integer, ForeignKey(Contest.id, onupdate="CASCADE",
