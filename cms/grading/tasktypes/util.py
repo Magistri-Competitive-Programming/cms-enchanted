@@ -266,8 +266,9 @@ def eval_output(
 
         # Put user output in the sandbox.
         if user_output_path is not None:
-            shutil.copyfile(user_output_path,
-                            sandbox.relative_path(EVAL_USER_OUTPUT_FILENAME))
+            # The checker runs as a different user, even with a private worker umask.
+            with open(user_output_path, "rb") as src, sandbox.create_file(EVAL_USER_OUTPUT_FILENAME) as dst:
+                shutil.copyfileobj(src, dst)
         else:
             # this assertion is verified by the check at the start of the
             # function, but the type checker isn't smart enough for that

@@ -18,10 +18,38 @@
 
 """Tests for the utilities for task types."""
 
+import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
 from cms.grading import Language
+from cms.grading.Sandbox import Sandbox
+from cms.grading.tasktypes import util
 from cms.grading.tasktypes import is_manager_for_compilation
+
+
+class TestCheckerOutput(unittest.TestCase):
+    def test_private_worker_umask(self):
+        with TemporaryDirectory() as home:
+            sandbox = object.__new__(Sandbox)
+            sandbox._home = home
+            sandbox._outer_dir = home
+            src = Path(home, "source")
+            src.write_bytes(b"42\n")
+            job = Mock(managers={"checker": Mock()}, sandboxes=[])
+            with patch.object(util, "create_sandbox", return_value=sandbox), \
+                    patch.object(util, "delete_sandbox"), \
+                    patch.object(util, "checker_step", return_value=(True, 1, [], None)):
+                previous = os.umask(0o077)
+                try:
+                    util.eval_output(Mock(), job, "checker", user_output_path=str(src))
+                finally:
+                    os.umask(previous)
+            output = Path(home, util.EVAL_USER_OUTPUT_FILENAME)
+            self.assertEqual(output.read_bytes(), src.read_bytes())
+            self.assertEqual(output.stat().st_mode & 0o777, 0o644)
 
 
 class TestLanguage(Language):
