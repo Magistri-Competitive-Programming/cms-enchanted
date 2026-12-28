@@ -1,0 +1,14 @@
+# Built from the root Dockerfile in the same job. Never include a live database.
+FROM magicp-base:local
+
+# The legacy Coolify volume covers the venv's lib directory as well as CMS data.
+# Keep the release and its packaged dependencies ahead of that volume.
+RUN cp -a "$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" /home/cmsuser/portal
+COPY --chown=cmsuser:cmsuser cms/ /home/cmsuser/portal/cms/
+ENV PYTHONPATH=/home/cmsuser/portal
+WORKDIR /home/cmsuser
+RUN python -c "from cms.server.contest.handlers import portal_account as p; assert p.__file__.startswith('/home/cmsuser/portal/'); assert p.BannerHandler" \
+    && test -s portal/cms/server/contest/static/magicp/covers.webp \
+    && test -s portal/cms/server/contest/static/magicp/profile.js \
+    && python -m pip check
+WORKDIR /home/cmsuser/src

@@ -224,6 +224,38 @@ nav [aria-current]::after {
     background-size: 302% 202%;
     box-shadow: inset 0 0 0 1px #ffffff10;
 }
+.cover.uploaded-cover { object-fit: cover; background: var(--field); }
+.banner-preview {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: .8rem;
+    border-radius: 15px;
+    background: linear-gradient(115deg, var(--tint), var(--field));
+    overflow-wrap: anywhere;
+}
+.banner-preview .cover { width: min(32%, 112px); }
+.banner-scenes { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+[data-scene] {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    padding: .4rem;
+    font-size: .83rem;
+    font-weight: 650;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+}
+.banner-scenes [data-scene] { flex-direction: column; }
+.banner-scenes .cover { width: 100%; border-radius: 8px; }
+[data-scene]:hover, [data-scene][aria-pressed=true] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--tint);
+}
+[data-scene][aria-pressed=true] { box-shadow: inset 0 0 0 1px var(--accent); }
 .scene-1 { background-position: 50% 0; }
 .scene-2 { background-position: 100% 0; }
 .scene-3 { background-position: 0 100%; }

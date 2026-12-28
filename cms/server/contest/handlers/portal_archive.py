@@ -12,7 +12,7 @@ from sqlalchemy.orm import aliased, contains_eager, joinedload, selectinload
 
 from cms import config
 from cms.db import Contest, Group, Participation, Session, Task, Team, User
-from cms.db.user import training_problems
+from cms.db.user import contest_banners, training_problems
 from cms.server.contest.authentication import registration_open
 from cms.server.contest.phase_management import compute_actual_phase
 from cms.server.contest.standings import Standing, StandingsCache
@@ -161,6 +161,9 @@ def _window(contest: Contest, participation: Participation | None, now: datetime
 
 def catalog(session: Session, user: User | None, now: datetime) -> list[dict]:
     """Read the whole catalog in a fixed number of queries, without scoring."""
+    cols = contest_banners.c
+    banners = {cid: {"preset": preset, "token": token}
+               for cid, preset, token in session.query(cols.contest_id, cols.preset, cols.token)}
     task_counts = dict(session.query(Task.contest_id, func.count(Task.id))
                        .group_by(Task.contest_id).all())
     admin = is_portal_admin(user)
@@ -192,6 +195,7 @@ def catalog(session: Session, user: User | None, now: datetime) -> list[dict]:
             "problems": problems.get(contest.id, []),
             "registered": registration is not None,
             "registrationOpen": registration_open(contest, now),
+            "banner": banners.get(contest.id),
             "canEnroll": admin and now <= contest.main_group.stop,
             "rankingMode": mode,
             "standingsAvailable": mode != "disabled",

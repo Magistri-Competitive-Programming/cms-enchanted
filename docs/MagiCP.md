@@ -6,6 +6,58 @@ compaiono automaticamente quando hanno un gruppo principale. Per mantenere lo
 storico, conserva gare, account, partecipazioni, invii, dataset e risultati
 originali nello stesso database.
 
+## Pubblicazione su Coolify senza webhook
+
+Ogni push su `main` avvia [MagiCP image](../.github/workflows/magicp.yml).
+GitHub compila per Linux amd64, verifica gli script e prova il portale con
+PostgreSQL 15 temporaneo. Solo dopo i test pubblica l'immagine su GHCR
+con il commit completo come tag. Il tag `latest` segue l'ultimo commit di
+`main` se la sua build ha avuto successo. GitHub non contatta il server locale.
+
+### Prima configurazione
+
+1. Controlla **GitHub → Actions → MagiCP image**. Se il fork ha le Actions
+   disattivate, abilita i workflow e avvia **Run workflow** su `main`.
+   Consenti la scrittura dei pacchetti al workflow nell'organizzazione.
+2. Dopo la prima build, apri **Packages → cms-enchanted → Package settings**.
+   Per il download anonimo rendi pubblico il pacchetto se intendi distribuirlo.
+   Per mantenerlo privato, sul server che esegue il pull usa `docker login ghcr.io`
+   con un account autorizzato e un token classico con `read:packages`.
+   Evita di salvare il token in Compose o nel repository.
+3. Esegui un backup di PostgreSQL con gli oggetti binari e conserva il Compose
+   e l'immagine precedente. In **Coolify → MagiCP CMS → Edit Compose File**
+   sostituisci solo `image` e `pull_policy` sotto `services.cms`.
+   Mantieni il comando di avvio, configurazione, porte, permessi del giudice,
+   volumi e servizio PostgreSQL esistenti. Il frammento seguente è parziale.
+
+   ```yaml
+   services:
+     cms:
+       image: ghcr.io/magistri-competitive-programming/cms-enchanted:latest
+       pull_policy: always
+   ```
+
+4. Salva e usa **Pull and Deploy**. Controlla lo stato del servizio e
+   `/magicp/portal/catalog`. La directory `/home/cmsuser/portal` deve provenire
+   dall'immagine. Non montare volumi su quel percorso. Al primo avvio
+   multigara il CMS aggiunge la tabella delle copertine.
+
+### Aggiornamenti successivi
+
+Attendi il segno verde di **MagiCP image** sul commit desiderato, poi premi
+**Pull and Deploy**. Per tornare a una versione precedente pubblicata sostituisci
+`latest` con lo SHA completo e ripeti il deploy. Per la versione precedente
+alla prima pubblicazione ripristina il riferimento locale e `pull_policy: never`.
+Il cambio di immagine lascia intatto il database e non annulla migrazioni.
+
+## Banner delle gare
+
+Con un account in `portal_admins`, apri **Gare → dettaglio gara → Modifica banner**.
+Puoi selezionare una delle sei illustrazioni, ripristinare la scelta automatica
+o caricare un PNG, JPEG o WebP statico fino a 2 MiB. Dopo **Salva banner**
+la copertina è pubblica anche in archivio. Il CMS conserva la scelta o il
+WebP ottimizzato nel database e non modifica i risultati della gara.
+
 ## Prova locale con Docker
 
 Servono Docker Desktop in modalità Linux, Docker Compose e PowerShell 7.

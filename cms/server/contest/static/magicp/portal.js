@@ -34,6 +34,7 @@
         swords: '<path d="m3 3 4 1 12 12-3 3L4 7zM14 20l6-6m-2.5 3.5 4 4M14.5 7.5 18 4l3-1-1 4-3.5 3.5M7 14l-2 2 3 3 2-2m-6-3 6 6m-3.5-2.5-4 4"/>',
         archive: '<rect x="3" y="3" width="18" height="5" rx="1"/><path d="M5 8v12h14V8m-9 4h4"/>',
         search: '<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+        refresh: '<path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/>',
         check: '<path d="m4 12 5 5L20 6"/>',
         logout: '<path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/>',
         medal: '<circle cx="12" cy="15.5" r="6" fill="currentColor"/><path d="M10 10 5 2h5l4 7m0-4 2-3h4l-5 9"/><path stroke="var(--surface)" d="m9.5 15.5 1.5 1.6 3-3.3"/>',
@@ -140,6 +141,9 @@
     }
 
     function cover(contest) {
+        if (contest.banner?.token) {
+            return `<img class="cover uploaded-cover" alt="" src="magicp/portal/banner/${encodeURIComponent(contest.banner.token)}">`;
+        }
         const title = `${contest.name} ${contest.title}`;
         let type = [5, 0, 3, 4][contest.id % 4];
         if (/natal|xmas|christmas/i.test(title)) type = 1;
@@ -147,7 +151,34 @@
         else if (/winter|invern|gelo/i.test(title)) type = 0;
         else if (/primavera|spring|sakura/i.test(title)) type = 3;
         else if (/estate|summer|forest/i.test(title)) type = 4;
-        return `<span class="cover scene-${type}" aria-hidden="true"></span>`;
+        return `<span class="cover scene-${contest.banner?.preset ?? type}" aria-hidden="true"></span>`;
+    }
+
+    function bannerFields(contest) {
+        const scenes = ["Inverno", "Natale", "Halloween", "Primavera", "Estate", "Notte"];
+        const current = contest.banner?.preset ?? (contest.banner?.token ? "current" : "auto");
+        const choice = (mode, name, art) => `<button type="button" data-scene="${mode}"
+            aria-pressed="${mode === current}">${art}<span>${name}</span></button>`;
+        return `<input type="hidden" name="contest" value="${esc(contest.name)}">
+            <input type="hidden" name="mode" value="${current}">
+            <div class="banner-preview">${cover(contest)}<strong>${esc(contest.title)}</strong></div>
+            <div class="banner-scenes" role="group" aria-label="Copertine MagiCP">
+                ${scenes.map((name, i) => choice(i, name, cover({...contest, banner: {preset: i}}))).join("")}
+            </div>
+            ${choice("auto", "Usa la copertina automatica", icon("refresh"))}
+            <label>Immagine personalizzata<input name="banner" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <p>PNG, JPEG o WebP fino a 2 MB. Mantieni il soggetto al centro per il ritaglio sui dispositivi mobili.</p>`;
+    }
+
+    function selectBanner(mode, markup) {
+        clearImage();
+        const file = $('input[name="banner"]', modal);
+        file.setCustomValidity("");
+        if (mode !== "upload") file.value = "";
+        $('input[name="mode"]', modal).value = mode;
+        modal.querySelectorAll("[data-scene]").forEach(button =>
+            button.setAttribute("aria-pressed", String(button.dataset.scene === mode)));
+        $(".banner-preview .cover", modal).outerHTML = markup;
     }
 
     function badge(contest) {
@@ -555,6 +586,7 @@
                 <div class="buttons">
                     ${c.standingsAvailable ? `<a class="btn primary" href="#/classifiche/${c.id}">${icon("trophy")}Vedi classifica</a>` : ""}
                     ${joinable ? `<button class="btn primary" data-action="join" data-id="${c.id}">Iscriviti alla gara ${icon("arrow")}</button>` : ""}
+                    ${catalog.user?.admin ? `<button class="btn" data-action="banner" data-id="${c.id}">${icon("edit")}Modifica banner</button>` : ""}
                     ${action}
                     ${c.canEnroll ? `<button class="btn" data-action="enroll" data-id="${c.id}">${icon("users")}Aggiungi partecipante</button>` : ""}
                 </div>
@@ -634,6 +666,7 @@
             ${catalog.teams.length ? `<label>Squadra<select required name="team"><option value="">Scegli una squadra</option>
                 ${catalog.teams.map(team => `<option value="${esc(team.code)}">${esc(team.name)}</option>`).join("")}</select></label>` : ""}`;
         const forms = {
+            banner: ["Banner della gara", action === "banner" ? bannerFields(contest) : "", "Salva banner"],
             login: ["Accedi a MagiCP", `${username}${field("password", "Password", "password", "", "current-password", "required")}`, "Accedi"],
             register: ["Crea il tuo account", `${username}${names}${newPassword}
                 <p>Sei iscritto automaticamente al training. Username, foto e risultati sono pubblici.</p>`, "Registrati"],
@@ -678,6 +711,20 @@
     }
 
     modal.onchange = event => {
+        if (event.target.name === "banner") {
+            const input = event.target;
+            const file = input.files[0];
+            input.setCustomValidity("");
+            if (!file || file.size > 2 * 1024 * 1024) {
+                input.setCustomValidity(file ? "L’immagine non può superare 2 MB." : "Seleziona un’immagine.");
+                input.reportValidity();
+                return;
+            }
+            const url = URL.createObjectURL(file);
+            selectBanner("upload", `<img class="cover uploaded-cover" alt="Anteprima" src="${url}">`);
+            previewUrl = url;
+            return;
+        }
         if (event.target.name !== "avatar") return;
         $(".presets [aria-pressed=true]", modal)?.setAttribute("aria-pressed", "false");
         event.target.required = true;
@@ -696,6 +743,13 @@
         portrait.innerHTML = `<span class="avatar"><img src="${previewUrl}" alt="Anteprima"></span>`;
     };
     modal.onclick = event => {
+        const scene = event.target.closest("[data-scene]");
+        if (scene) {
+            const c = catalog.contests.find(item => item.name === scene.form.elements.contest.value);
+            const mode = scene.dataset.scene;
+            selectBanner(mode, cover({...c, banner: mode === "auto" ? null : {preset: Number(mode)}}));
+            return;
+        }
         const reveal = event.target.closest(".reveal");
         if (reveal) {
             const input = reveal.previousElementSibling;
@@ -729,6 +783,10 @@
         const form = event.target;
         const endpoint = form.dataset.endpoint;
         const values = new FormData(form);
+        if (endpoint === "banner" && values.get("mode") !== "upload") {
+            if (values.get("mode") === "current") return modal.close();
+            values.delete("banner");
+        }
         const selected = $(".presets [aria-pressed=true]", form);
         if (selected) {
             values.delete("avatar");
@@ -759,7 +817,7 @@
                 openForm("join", c);
             } else {
                 toast({login: "Accesso effettuato", register: "Account creato", join: "Iscrizione confermata",
-                    enroll: "Partecipante iscritto",
+                    enroll: "Partecipante iscritto", banner: "Banner aggiornato",
                     password: "Password aggiornata", profile: "Dati aggiornati", avatar: "Foto aggiornata"}[endpoint]);
             }
         } catch (error) {

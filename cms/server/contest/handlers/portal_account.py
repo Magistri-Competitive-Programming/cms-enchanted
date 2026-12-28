@@ -21,7 +21,7 @@ from tornado.web import HTTPError
 
 from cms import config
 from cms.db import Contest, Participation, Team, User
-from cms.db.user import PROFILE_SOCIALS, user_avatars, user_profiles
+from cms.db.user import PROFILE_SOCIALS, contest_banners, user_avatars, user_profiles
 from cms.server.contest.authentication import (
     authenticate_request, login_cookie, password_proof, registration_open,
     set_login_cookie,
@@ -122,7 +122,7 @@ def _preset_avatar(index: int) -> bytes:
                                       (col + 1) * width, (row + 1) * height)))
 
 
-def _uploaded_avatar(data: bytes) -> bytes:
+def _uploaded_image(data: bytes) -> Image.Image:
     if len(data) > MAX_AVATAR_BYTES:
         raise AccountError(413, "L’immagine non può superare 2 MB.")
     try:
@@ -131,7 +131,7 @@ def _uploaded_avatar(data: bytes) -> bytes:
                 raise AccountError(413, "Riduci la risoluzione dell’immagine.")
             if getattr(image, "is_animated", False):
                 raise AccountError(400, "Scegli un’immagine non animata.")
-            return _thumbnail(ImageOps.exif_transpose(image))
+            return ImageOps.exif_transpose(image)
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise AccountError(400, "Scegli un file PNG, JPEG o WebP valido.") from None
 
@@ -343,13 +343,55 @@ class AvatarHandler(AccountHandler):
                 uploads = self.request.files.get("avatar", [])
                 if len(uploads) != 1:
                     raise AccountError(400, "Scegli un’immagine per il profilo.")
-                image = _uploaded_avatar(uploads[0].body)
+                image = _thumbnail(_uploaded_image(uploads[0].body))
             fields = {"token": secrets.token_hex(16), "image": image}
             statement = insert(user_avatars).values(user_id=user.id, **fields)
             self.sql_session.execute(statement.on_conflict_do_update(
                 index_elements=[user_avatars.c.user_id], set_=fields))
         self.sql_session.commit()
         self.write({"user": account_data(self, user)})
+
+
+class BannerHandler(AccountHandler):
+    def post(self):
+        if not is_portal_admin(self.require_user()):
+            raise AccountError(403, "Solo gli amministratori possono modificare i banner.")
+        contest = self.selected_contest()
+        mode = self.get_body_argument("mode", "")
+        uploads = self.request.files.get("banner", [])
+        if mode == "auto" and not uploads:
+            self.sql_session.execute(contest_banners.delete().where(
+                contest_banners.c.contest_id == contest.id))
+        else:
+            fields = {"preset": None, "token": None, "image": None}
+            if mode in ("0", "1", "2", "3", "4", "5") and not uploads:
+                fields["preset"] = int(mode)
+            elif mode == "upload" and len(uploads) == 1:
+                image = _uploaded_image(uploads[0].body).convert("RGBA")
+                image.thumbnail((1600, 1200), Image.Resampling.LANCZOS)
+                image.info.clear()
+                output = BytesIO()
+                image.save(output, "WEBP", quality=88)
+                fields.update(token=secrets.token_hex(16), image=output.getvalue())
+            else:
+                raise AccountError(400, "Seleziona un banner o carica un’immagine.")
+            statement = insert(contest_banners).values(contest_id=contest.id, **fields)
+            self.sql_session.execute(statement.on_conflict_do_update(
+                index_elements=[contest_banners.c.contest_id], set_=fields))
+        self.sql_session.commit()
+        self.write({"saved": True})
+
+
+class BannerImageHandler(BaseHandler):
+    def get(self, token: str):
+        data = (self.sql_session.query(contest_banners.c.image)
+                .filter(contest_banners.c.token == token).scalar())
+        if data is None:
+            raise HTTPError(404)
+        self.set_header("Content-Type", "image/webp")
+        self.set_header("X-Content-Type-Options", "nosniff")
+        self.set_header("Cache-Control", "public, max-age=3600")
+        self.finish(data)
 
 
 class AvatarImageHandler(AccountHandler):
@@ -443,6 +485,8 @@ PORTAL_ACCOUNT_HANDLERS = [
     (r"/magicp/portal/profile", ProfileHandler),
     (r"/magicp/portal/profile/([A-Za-z0-9_-]+)", PublicProfileHandler),
     (r"/magicp/portal/password", PasswordHandler),
+    (r"/magicp/portal/banner", BannerHandler),
+    (r"/magicp/portal/banner/([a-f0-9]{32})", BannerImageHandler),
     (r"/magicp/portal/avatar", AvatarHandler),
     (r"/" + AVATAR_PATH + r"([a-f0-9]{32})", AvatarImageHandler),
     (r"/magicp/portal/join", JoinHandler),

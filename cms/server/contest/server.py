@@ -46,7 +46,7 @@ from werkzeug.middleware.shared_data import SharedDataMiddleware
 
 from cms import ConfigError, ServiceCoord, config
 from cms.db import SessionGen
-from cms.db.user import training_problems, training_tags, user_avatars, user_profiles
+from cms.db.user import contest_banners, training_problems, training_tags, user_avatars, user_profiles
 from cms.io import WebService
 from cms.locale import get_translations
 from cms.server.contest.jinja2_toolbox import CWS_ENVIRONMENT
@@ -78,7 +78,7 @@ def sync_portal_accounts():
             if not {"users", "tasks", "contests", "participations"} <= tables:
                 # The service can start before cmsInitDB finishes.
                 return
-            for table in (user_avatars, user_profiles, training_problems, training_tags):
+            for table in (user_avatars, user_profiles, training_problems, training_tags, contest_banners):
                 if table.name not in tables:
                     table.create(bind=connection, checkfirst=True)
             enroll_training_users(session)

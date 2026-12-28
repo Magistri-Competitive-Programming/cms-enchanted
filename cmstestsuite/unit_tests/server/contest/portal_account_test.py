@@ -297,6 +297,36 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.post("logout")
         self.post("profile", 401, **self.fields)
 
+    def test_contest_banners(self):
+        self.add_contest(name="winter")
+        self.session.commit()
+        fields = {"contest": "winter", "mode": "0"}
+        self.post("banner", 401, **fields)
+        self.register()
+        self.post("banner", 403, **fields)
+        self.staff_login()
+        self.post("banner", 403, _xsrf="invalid", **fields)
+        self.post("banner", 400, contest="winter", mode="6")
+        self.post("banner", 400, contest="winter", mode="upload",
+                  banner=(BytesIO(b"<svg/>"), "bad.png"))
+
+        def banner():
+            return self.native_get(self.prefix + "catalog").json["contests"][0]["banner"]
+
+        self.post("banner", **fields)
+        self.assertEqual(banner()["preset"], 0)
+        data = BytesIO()
+        Image.new("RGB", (2400, 1200)).save(data, "JPEG")
+        data.seek(0)
+        self.post("banner", contest="winter", mode="upload", banner=(data, "wide.jpg"))
+        url = self.prefix + "banner/" + banner()["token"]
+        response = self.native_get(url)
+        self.assertEqual(response.content_type, "image/webp")
+        self.assertEqual(Image.open(BytesIO(response.data)).size, (1600, 800))
+        self.post("banner", contest="winter", mode="auto")
+        self.assertIsNone(banner())
+        self.assertEqual(self.native_get(url).status_code, 404)
+
     def test_avatar_round_trip(self):
         self.register()
         self.post("avatar", 400, avatar=(BytesIO(b"<svg/>"), "bad.png"))

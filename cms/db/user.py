@@ -208,6 +208,16 @@ class User(Base):
 
 # Account images are separate from portable contest dumps and regular User
 # queries. Never load image data for a standings list or during grading.
+contest_banners = Table(
+    "contest_banners", metadata,
+    Column("contest_id", Integer, ForeignKey(Contest.id, onupdate="CASCADE",
+                                             ondelete="CASCADE"), primary_key=True),
+    Column("preset", Integer),
+    Column("token", String(32), unique=True),
+    Column("image", LargeBinary),
+)
+
+
 user_avatars = Table(
     "user_avatars", metadata,
     Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",
