@@ -29,7 +29,6 @@
 """
 
 import ipaddress
-import json
 import logging
 import os.path
 import re
@@ -347,7 +346,7 @@ class NotificationsHandler(ContestHandler):
             res.append({"type": "notification", "timestamp": make_timestamp(timestamp),
                         "subject": subject, "text": text, "level": level})
 
-        self.write(json.dumps(res))
+        self.json(res)
 
 
 class DocumentationHandler(ContestHandler):
