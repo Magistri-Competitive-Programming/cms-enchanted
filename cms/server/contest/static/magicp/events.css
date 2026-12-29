@@ -68,10 +68,6 @@
 #friend-search { display: flex; flex-wrap: wrap; align-items: flex-end; background: linear-gradient(125deg, var(--tint), var(--surface)); }
 #friend-search label { flex: 1 1 14rem; }
 #friend-search .btn { min-height: 45px; }
-.gold { --metal: var(--gold); --art: url("medal-gold.svg"); }
-.silver { --metal: var(--silver); --art: url("medal-silver.svg"); }
-.bronze { --metal: var(--bronze); --art: url("medal-bronze.svg"); }
-.mention { --metal: var(--accent); --art: url("medal-mention.svg"); }
 .race-medal {
     display: inline-flex;
     vertical-align: middle;
@@ -165,7 +161,7 @@
 .award-preview-title { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; flex-wrap: wrap; font-size: .88rem; }
 .award-preview-title span { font-size: .77rem; color: var(--muted); }
 .award-row .proposed-place { font-weight: 800; border-radius: .55rem; background: var(--field); text-align: center; padding: .35rem; min-width: 2.45rem; }
-.award-row .proposed-place.changed { color: var(--live); background: color-mix(in srgb, var(--live) 12%, transparent); }
+.award-row .proposed-place.changed { background: color-mix(in srgb, var(--live) 12%, transparent); }
 .award-list { max-height: 39dvh; overflow-y: auto; scrollbar-width: thin; border-block: 1px solid var(--border); }
 .award-row, .award-row > div { display: flex; align-items: center; gap: .65rem; min-width: 0; }
 .award-row { justify-content: space-between; padding: .65rem .3rem; }

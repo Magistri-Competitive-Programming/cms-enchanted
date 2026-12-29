@@ -87,7 +87,6 @@
 .contest-ui .standings.table { border-radius: 13px; overflow: hidden; }
 .contest-ui .standings.table thead th { font: 700 .82rem var(--sans); }
 .standings.table .points, .standings.table .place { font-family: var(--sans); font-weight: 750; }
-.standings tbody tr:nth-child(-n+3) .place { color: var(--partial); }
 .contest-medals { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .2rem; }
 .contest-medals span { display: inline-flex; align-items: center; gap: .14rem; font-size: .75rem; }
 .contest-medals img { width: 15px; height: 18px; }

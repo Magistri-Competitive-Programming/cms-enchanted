@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+:root {
+    --gold: #ffcb62;
+    --silver: #d3d5eb;
+    --bronze: #f2996d;
+}
+:root[data-theme="light"] {
+    --gold: #ab6602;
+    --silver: #666b86;
+    --bronze: #ad4e1b;
+}
+.gold, [data-medal="gold"] { --metal: var(--gold); --art: url("medal-gold.svg"); }
+.silver, [data-medal="silver"] { --metal: var(--silver); --art: url("medal-silver.svg"); }
+.bronze, [data-medal="bronze"] { --metal: var(--bronze); --art: url("medal-bronze.svg"); }
+.mention, [data-medal="mention"] { --metal: var(--accent); --art: url("medal-mention.svg"); }
+
+.placing {
+    display: inline-block;
+    position: relative;
+    color: var(--muted);
+}
+.placing[data-medal] { color: var(--metal); }
+
+@media (prefers-reduced-motion: no-preference) {
+    tr:nth-child(2n), .step-1 { --glint-delay: -2.4s; }
+    tr:nth-child(3n), .step-2 { --glint-delay: -1.2s; }
+    tr:nth-child(4n) { --glint-delay: -3.6s; }
+    .placing[data-medal] {
+        animation: medal-glow 4.8s ease-in-out var(--glint-delay, 0s) infinite;
+    }
+    .placing[data-medal]::after {
+        content: "";
+        position: absolute;
+        pointer-events: none;
+        width: .56em;
+        height: .64em;
+        top: -.1em;
+        right: -.58em;
+        background: currentColor;
+        clip-path: polygon(50% 0, 62% 36%, 100% 50%, 62% 64%, 50% 100%, 38% 64%, 0 50%, 38% 36%);
+        animation: medal-glint 4.8s ease-in-out var(--glint-delay, 0s) infinite;
+    }
+    @keyframes medal-glow {
+        0%, 45%, 100% { text-shadow: 0 0 0 transparent; }
+        20% { text-shadow: 0 0 .58em color-mix(in srgb, currentColor 65%, transparent); }
+    }
+    @keyframes medal-glint {
+        0%, 41%, 100% { opacity: 0; transform: scale(.2) rotate(-35deg); }
+        19% { opacity: .95; transform: scale(1) rotate(10deg); }
+    }
+}

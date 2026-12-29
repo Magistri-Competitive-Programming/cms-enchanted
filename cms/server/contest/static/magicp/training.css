@@ -38,9 +38,9 @@
     border-radius: .75rem .75rem 0 0; border-top: 1px solid;
     background: linear-gradient(color-mix(in srgb, currentColor 14%, transparent), transparent);
 }
-.step-0 { order: 2; padding-bottom: 1.85rem; --portrait-size: 58px; }
-.step-1 { order: 1; }
-.step-2 { order: 3; }
+.step-0 { order: 2; padding-bottom: 1.85rem; --portrait-size: 58px; color: var(--metal, var(--gold)); }
+.step-1 { order: 1; color: var(--metal, var(--silver)); }
+.step-2 { order: 3; color: var(--metal, var(--bronze)); }
 .step .avatar {
     width: var(--portrait-size); height: var(--portrait-size); border: 2px solid;
     box-shadow: 0 0 18px color-mix(in srgb, currentColor 30%, transparent);

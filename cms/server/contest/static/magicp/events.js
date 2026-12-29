@@ -14,6 +14,11 @@ function createEvents(options) {
             <i role="img" aria-label="${labels[type]}"></i>${text ? labels[type] : ""}</span>`;
     }
 
+    function placement(text, type) {
+        const award = types.includes(type) ? ` data-medal="${type}"` : "";
+        return `<span class="placing"${award}>${esc(text)}</span>`;
+    }
+
     function medalCounts(counts) {
         const won = types.filter(type => counts?.[type] > 0);
         if (!won.length) return "";
@@ -54,7 +59,7 @@ function createEvents(options) {
                 <div class="award-preview-title"><strong>Anteprima posizioni</strong>
                     <span>Stessi punti e stesso premio, stessa posizione</span></div>
                 <div class="award-list">${board.rows.map((row, i) => `<div class="award-row">
-                    <div><small class="proposed-place">#${row.rank}</small><strong>${esc(title(row))}</strong><small>${row.total.toLocaleString("it-IT")} pt</small></div>
+                    <div><small class="proposed-place">${placement("#" + row.rank, row.medal)}</small><strong>${esc(title(row))}</strong><small>${row.total.toLocaleString("it-IT")} pt</small></div>
                     <div class="award-picks" role="radiogroup" aria-label="Premio per ${esc(title(row))}">
                     ${choices.map(type => `<label title="${labels[type] || "Nessuna"}">
                         <input type="radio" name="award-${i}" value="${type}" aria-label="${labels[type] || "Nessuna"}"
@@ -81,7 +86,7 @@ function createEvents(options) {
                 for (let i = first; i < end; i++) {
                     const rank = first + 1 + groups.indexOf(picks[i]);
                     const place = $(".proposed-place", rows[i]);
-                    place.textContent = "#" + rank;
+                    place.innerHTML = placement("#" + rank, picks[i]);
                     place.classList.toggle("changed", rank !== board.rows[i].rank);
                 }
                 first = end;
@@ -348,6 +353,6 @@ function createEvents(options) {
             button.disabled = false;
         }
     });
-    return {medal, medalCounts, showcase, awardEditor, tournamentFields, inviteFields, suggestFriends,
+    return {medal, placement, medalCounts, showcase, awardEditor, tournamentFields, inviteFields, suggestFriends,
         profileAction, eventPanel, social, names, title};
 }

@@ -16,7 +16,7 @@
         {% set counts = handler.get_medal_counts(rows) %}
         {% for row in rows %}
         <tr{% if user.username in row.names %} class="current-entrant"{% endif %}>
-            <td class="place">#{{ row.rank }}</td>
+            <td class="place"><span class="placing"{% if row.medal %} data-medal="{{ row.medal }}"{% endif %}>#{{ row.rank }}</span></td>
             <th scope="row">
                 {% if row.team %}<strong>{{ row.team }}</strong><br>{% endif %}
                 {% for name in row.names %}

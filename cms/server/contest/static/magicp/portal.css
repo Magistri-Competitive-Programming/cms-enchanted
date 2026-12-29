@@ -20,9 +20,6 @@
     --focus: #bea7ff;
     --live: #65eabb;
     --warning: #ffabb7;
-    --gold: #ffcb62;
-    --silver: #d3d5eb;
-    --bronze: #f2996d;
     font: 500 100%/1.5 Manrope, "Segoe UI", sans-serif;
     font-synthesis: none;
 }
@@ -42,9 +39,6 @@
     --focus: #6137b7;
     --live: #06795a;
     --warning: #bc193c;
-    --gold: #ab6602;
-    --silver: #666b86;
-    --bronze: #ad4e1b;
 }
 * { box-sizing: border-box; }
 body, h1, h2, h3, p, dl, dd { margin: 0; }
@@ -383,9 +377,6 @@ tbody tr:hover { background: var(--hover); }
 .points small { font-size: .8rem; font-weight: 700; }
 .rank { color: var(--muted); font-weight: 800; }
 .rank svg { margin-right: .25rem; }
-.rank-1 { color: var(--gold); }
-.rank-2 { color: var(--silver); }
-.rank-3 { color: var(--bronze); }
 .identity { gap: .7rem; overflow-wrap: anywhere; text-align: left; }
 button.identity:hover { color: var(--accent); text-decoration: underline; }
 .summary-points, .breakdown > div { display: flex; align-items: center; justify-content: space-between; gap: .35rem; flex-wrap: wrap; }

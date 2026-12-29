@@ -300,9 +300,6 @@
 .player-race > strong { text-align: right; }
 .player-race small { color: var(--muted); font-weight: 600; }
 .player-race > div:first-child small { display: block; margin-top: .2rem; }
-.player-race [data-rank="1"] { color: var(--gold); }
-.player-race [data-rank="2"] { color: var(--silver); }
-.player-race [data-rank="3"] { color: var(--bronze); }
 
 @media (prefers-reduced-motion: no-preference) {
     .player-bars rect { animation: player-grow .55s ease-out both; transform-origin: bottom; }
@@ -349,7 +346,7 @@
     .player-race-title { grid-column: 1/3; }
     .player-race-title .cover { width: 2.6rem; }
     .player-race > svg { grid-column: 3; grid-row: 1; }
-    .player-race [data-rank], .player-race > strong { font-size: .86rem; }
+    .player-race .player-place, .player-race > strong { font-size: .86rem; }
     .player-prize .race-medal { padding: .17rem .35rem; }
     .player-prize .race-medal i { width: 19px; }
     .player-key { margin-top: .55rem; }
@@ -358,7 +355,7 @@
     .player-race { grid-template-columns: minmax(0, 1fr) auto; }
     .player-race-title { grid-column: 1; }
     .player-race > svg { grid-column: 2; }
-    .player-race [data-rank] { grid-column: 1; grid-row: 2; }
+    .player-race .player-place { grid-column: 1; grid-row: 2; }
     .player-race > strong { grid-column: 2; grid-row: 2; }
     .player-prize:empty { display: none; }
     .player-prize { grid-column: 1/-1; grid-row: 3; }

@@ -182,7 +182,7 @@ function createProfiles(options) {
                 <small>${dateLabel.format(new Date(race.date))}${race.team ? " · " + esc(race.team) : ""}</small></div>
             </div>
             <div class="player-prize">${options.events?.medal(race.medal, true) || ""}</div>
-            <div data-rank="${esc(race.rank)}"><strong>${place(race.rank)}</strong> <small>su ${race.participants}</small></div>
+            <div class="player-place"><strong>${options.events?.placement(place(race.rank), race.medal) ?? place(race.rank)}</strong> <small>su ${race.participants}</small></div>
             <strong>${number(race.points)} pt</strong>${icon("next")}
         </a>`;
     }

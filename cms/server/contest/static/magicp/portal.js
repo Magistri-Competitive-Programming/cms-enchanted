@@ -378,7 +378,7 @@
             <h2 class="identity" id="modal-title">${row.team ? icon("users") : avatar(row)}${esc(events.title(row))}${adminBadge(row)}</h2>
             ${events.medal(row.medal, true)}
             <p>${esc(contest.title)}${aggregate ? ` · ${plural(row.events, "gara", "gare")}` : ""}</p>
-            <div class="summary-points"><strong>${icon("trophy")} ${row.rank}º posto</strong>
+            <div class="summary-points"><strong>${icon("trophy")} ${events.placement(row.rank + "º", row.medal)} posto</strong>
                 <strong>${points(row.total)} punti</strong></div>
             ${aggregate ? `<div class="split-score"><strong>Rank dell’account</strong>${training.tier(row.tier)}</div>` :
                 board.tasks.length ? "<p>Punti per problema rispetto al miglior risultato</p>" : ""}
@@ -406,7 +406,7 @@
             <tbody>${rows.map(row => {
                 const me = events.names(row).includes(catalog.user?.username);
                 return `<tr${me ? ' class="me"' : ""}>
-                    <td class="rank rank-${row.rank}">${events.medal(row.medal)}${row.rank}</td>
+                    <td class="rank">${events.medal(row.medal)}${events.placement(row.rank, row.medal)}</td>
                     <th scope="row"><button class="identity" data-player="${esc(row.username)}" title="Dettaglio punteggi">
                         ${row.team ? icon("users", 22) : avatar(row)}<span>${esc(events.title(row))}${me ? " (tu)" : ""} ${adminBadge(row)}
                         ${row.team && !preview ? `<small class="team-members">${row.members.map((name, i) =>
@@ -425,9 +425,9 @@
     function podium(board) {
         const points = scoreFormatter(board);
         return `<div class="podium">${board.rows.slice(0, 3).map((row, i) => `
-            <button type="button" class="step step-${i} rank-${row.rank}" data-player="${esc(row.username)}"
+            <button type="button" class="step step-${i}" data-player="${esc(row.username)}" data-medal="${esc(row.medal || "")}"
                 title="Risultati di ${esc(events.title(row))}">
-                ${row.team ? icon("users", 32) : avatar(row)}<span class="place">${row.rank}</span>
+                ${row.team ? icon("users", 32) : avatar(row)}<span class="place">${events.placement(row.rank, row.medal)}</span>
                 <span class="podium-name">${events.medal(row.medal)}${esc(events.title(row))}</span>
                 ${events.medalCounts(row.medalCounts)}
                 ${adminBadge(row)}
@@ -548,7 +548,7 @@
                         const position = $("#position");
                         position.hidden = !user;
                         if (user) {
-                            position.textContent = `La tua posizione · #${user.rank}`;
+                            position.innerHTML = `La tua posizione · ${events.placement("#" + user.rank, user.medal)}`;
                             position.onclick = () => details(user);
                         }
                     }
