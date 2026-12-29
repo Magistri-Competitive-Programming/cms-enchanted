@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from cms.db import Contest, Group, Participation, Team, User
 from cms.db.user import applications, contest_medals, friendships, roster, tournaments
 from cms.server.contest.authentication import registration_open
-from cms.server.contest.standings import compute_standings
+from cms.server.contest.standings import MEDALS, compute_standings, final_standings
 from .portal_account import AccountError, AccountHandler, avatar_urls, is_portal_admin
 from .training_contest import TRAINING_CONTEST
 
@@ -20,7 +20,6 @@ from .training_contest import TRAINING_CONTEST
 a = applications.c
 r = roster.c
 f = friendships.c
-MEDALS = ("gold", "silver", "bronze", "mention")
 
 
 def team_size(session, contest):
@@ -351,7 +350,7 @@ class MedalHandler(EventHandler):
             awards = json.loads(self.get_body_argument("awards", ""))
         except ValueError:
             raise AccountError(400, "Elenco medaglie non valido.") from None
-        board = compute_standings(contest, public=mode == "public")
+        board = final_standings(contest, compute_standings(contest, public=mode == "public"))
         if not isinstance(awards, list) or len(awards) != len(board.rows):
             raise AccountError(409, "Classifica cambiata. Ricarica la pagina.")
         ids = dict(session.query(User.username, Participation.id).select_from(Participation)

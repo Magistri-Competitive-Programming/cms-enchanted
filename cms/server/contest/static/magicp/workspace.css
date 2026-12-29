@@ -88,6 +88,9 @@
 .contest-ui .standings.table thead th { font: 700 .82rem var(--sans); }
 .standings.table .points, .standings.table .place { font-family: var(--sans); font-weight: 750; }
 .standings tbody tr:nth-child(-n+3) .place { color: var(--partial); }
+.contest-medals { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .2rem; }
+.contest-medals span { display: inline-flex; align-items: center; gap: .14rem; font-size: .75rem; }
+.contest-medals img { width: 15px; height: 18px; }
 .contest-ui .task-header h1 { font-size: clamp(1.7rem, 3.2vw, 2.75rem); line-height: 1.17; letter-spacing: -.05em; font-weight: 800; color: white; text-shadow: 0 2px 6px #14082780; }
 .contest-ui .task-header .task-code { color: #d3c4ff; font: 800 .72rem var(--sans); letter-spacing: .12em; overflow-wrap: anywhere; }
 .contest-ui .task-limits { gap: .45rem 1.1rem; margin-top: 1rem; }

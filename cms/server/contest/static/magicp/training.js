@@ -56,6 +56,7 @@ function createTraining(options) {
                 training: 0, solved: 0, attempted: 0, badges: []
             };
             row.events = race.events;
+            row.medalCounts = race.medalCounts;
             row.competitions = race.total;
             row.contestPoints = race.total;
             row.tier = race.tier;

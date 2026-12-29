@@ -1,34 +1,56 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 114">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 96 114">
+  <title>MagiCP · Oro</title>
   <defs>
-    <linearGradient id="metal" x1="0" x2=".6" y2="1">
-      <stop stop-color="#ffdc56"/><stop offset=".23" stop-color="#fffbc4"/>
-      <stop offset=".48" stop-color="#ff9d12"/><stop offset=".72" stop-color="#ffdc56"/>
-      <stop offset="1" stop-color="#904311"/>
+    <linearGradient id="silk" x1="0" y1="0" x2=".95" y2=".35">
+      <stop stop-color="#890739"/>
+      <stop offset=".24" stop-color="#e92d58"/>
+      <stop offset=".46" stop-color="#ff6582"/>
+      <stop offset=".85" stop-color="#e92d58"/>
+      <stop offset="1" stop-color="#890739"/>
     </linearGradient>
-    <linearGradient id="ribbon" x2=".4" y2="1">
-      <stop stop-color="#610d45"/><stop offset=".6" stop-color="#b61850"/><stop offset="1" stop-color="#ff6684"/>
+    <linearGradient id="rim" x1=".2" y1="0" x2=".8" y2="1">
+      <stop stop-color="#ffbf21"/>
+      <stop offset=".18" stop-color="#fffbd0"/>
+      <stop offset=".45" stop-color="#ffbf21"/>
+      <stop offset=".53" stop-color="#e4850a"/>
+      <stop offset=".78" stop-color="#ffe66c"/>
+      <stop offset="1" stop-color="#e4850a"/>
     </linearGradient>
-    <radialGradient id="enamel" cx=".35" cy=".2" r=".8">
-      <stop stop-color="#b61850"/><stop offset=".78" stop-color="#610d45"/><stop offset="1" stop-color="#221538"/>
-    </radialGradient>
-    <g id="tail"><path d="M25 67 5 103 23 99 32 112 50 76Z" fill="url(#ribbon)" stroke="#610d45" stroke-width="2"/>
-      <path d="M15 97 29 72M30 102 43 76" fill="none" stroke="#ffdc56" stroke-width="3"/></g>
-    <path id="glint" d="M0-10 2-2 9 0 2 2 0 10-2 2-9 0-2-2Z"/>
+    <linearGradient id="face" x1=".25" y1="0" x2=".75" y2="1">
+      <stop stop-color="#ffbf21"/>
+      <stop offset=".36" stop-color="#ffe66c"/>
+      <stop offset=".76" stop-color="#ffbf21"/>
+      <stop offset="1" stop-color="#e4850a"/>
+    </linearGradient>
+    <g id="tail">
+      <path d="M22 61 3 107 23 101 34 113 51 70Z" fill="url(#silk)" stroke="#890739" stroke-width="2"/>
+      <path d="m11 100 14-34m7 39 13-34" fill="none" stroke="#ffe66c" stroke-width="2.6"/>
+      <path d="M22 61 14 81Q24 91 42 93L51 70Z" fill="#890739" opacity=".67"/>
+    </g>
+    <path id="coin" d="M48 4A42 42 0 1 1 48 88A42 42 0 1 1 48 4Z"/>
+    <path id="code" d="m34 38-11 9 11 9m18-23-8 28m18-23 11 9-11 9"/>
+    <path id="star" d="M0-12 2.7-3 11 0 2.7 3 0 12-2.7 3-11 0-2.7-3Z"/>
   </defs>
-  <use href="#tail"/><use href="#tail" transform="translate(96) scale(-1 1)"/>
-  <g stroke="#904311" stroke-width="2" fill="url(#metal)" stroke-linejoin="round">
-    <path d="M30 43 26 24 38 32 48 15 58 32 70 24 66 43Z" transform="translate(0 -12)"/>
-    <path d="M48 16 69 22 84 39 85 60 73 79 48 89 23 79 11 60 12 39 27 22Z"/>
-    <circle cx="48" cy="50" r="36"/>
-    <circle cx="48" cy="50" r="29" fill="url(#enamel)" stroke="#fffbc4"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <use xlink:href="#tail"/>
+    <use xlink:href="#tail" transform="translate(96) scale(-1 1)"/>
+    <use xlink:href="#coin" y="3" fill="#8a4211" stroke="#60270b" stroke-width="2"/>
+    <use xlink:href="#coin" fill="url(#rim)" stroke="#ffe66c" stroke-width="1.8"/>
+    <circle cx="48" cy="47" r="34" fill="#8a4211" stroke="#fffbd0" stroke-width="2"/>
+    <circle cx="48" cy="47" r="31" fill="url(#face)"/>
+    <path d="M19 37a30 30 0 0 1 48-13L26 67Q14 54 19 37Z" fill="#fff" opacity=".18"/>
+    <g fill="#8a4211">
+      <path d="M37 20 42 22 48 15 54 22 59 20 56 28H40Z"/>
+      <path d="m41 68 7 3 7-3-7 6Z"/>
+    </g>
+    <g fill="none" stroke-width="7">
+      <use xlink:href="#code" y="2" stroke="#fffbd0"/>
+      <use xlink:href="#code" stroke="#60270b"/>
+    </g>
+    <g fill="#fff">
+      <use xlink:href="#star" x="19" y="20"/>
+      <use xlink:href="#star" transform="translate(79 69) scale(.67)"/>
+      <use xlink:href="#star" transform="translate(85 12) scale(.42)"/>
+    </g>
   </g>
-  <path d="M21 49a27 27 0 0 1 54 0Q49 36 21 49" fill="#fff" opacity=".14"/>
-  <g stroke="url(#metal)" fill="none" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="m36 42-9 8 9 8m24-16 9 8-9 8"/>
-  </g>
-  <path d="M48 38 56 48 48 58 40 48Z" fill="#fffbc4" stroke="#ffdc56" stroke-width="2"/>
-  <path d="M48 13 54 19 48 25 42 19ZM48 75 54 81 48 87 42 81Z" fill="#ff6684" stroke="#904311" stroke-width="1.5"/>
-  <path d="M27 67Q48 90 69 67" stroke="#ffdc56" stroke-width="2" fill="none"/>
-  <g fill="#fff"><use href="#glint" x="21" y="29"/><use href="#glint" transform="translate(76 69) scale(.7)"/>
-    <use href="#glint" transform="translate(83 17) scale(.55)"/></g>
 </svg>

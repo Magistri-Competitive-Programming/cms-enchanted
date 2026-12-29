@@ -13,6 +13,7 @@
     let version = 0;
     let pendingJoin;
     const paths = {
+        settings: '<path d="M9 4 10 2h4l1 2 2 1 2-.3 2 3.5-1.6 1.7v4.2l1.6 1.7-2 3.5-2-.3-2 1-1 2h-4l-1-2-2-1-2 .3-2-3.5 1.6-1.7V9.9L3 8.2l2-3.5L7 5Z"/><circle cx="12" cy="12" r="3.5"/>',
         bell: '<path d="M5 10a7 7 0 1 1 14 0c0 3 1 5 2 7H3c1-2 2-4 2-7Zm5 10q2 3 4 0M12 2V1"/>',
         eye: '<path d="M2 12q10-16 20 0-10 16-20 0Z"/><circle cx="12" cy="12" r="3"/>',
         hidden: '<path d="m3 3 18 18M9 5q7-2 13 7l-3 4m-3 2Q9 21 2 12l3-4m5 2a3 3 0 0 0 4 4"/>',
@@ -138,10 +139,36 @@
         $("#account").innerHTML = user
             ? `<a class="icon-btn inbox-bell" href="#/notifiche" aria-label="Notifiche (${catalog.notifications})" title="Notifiche e amici">
                    ${icon("bell", 21)}${catalog.notifications ? `<b>${catalog.notifications}</b>` : ""}</a>
-               <a class="identity" href="#/profilo" aria-label="Il mio profilo">${avatar(user)}<strong>${esc(user.username)}</strong></a>`
+               <details class="account-menu">
+                   <summary class="identity" aria-label="Menu di ${esc(user.username)}">
+                       ${avatar(user)}<strong>${esc(user.username)}</strong>${icon("down", 16)}
+                   </summary>
+                   <div class="account-popover">
+                       <a href="#/profilo">${icon("settings")} Impostazioni</a>
+                       <a href="#/profilo/${encodeURIComponent(user.username)}">${icon("user")} Profilo</a>
+                       <button data-action="logout">${icon("logout")} Esci</button>
+                   </div>
+               </details>`
             : `<button class="${registrationEnabled ? "text-btn" : "btn primary"}" data-action="login">Accedi</button>
                ${registrationEnabled ? '<button class="btn primary signup" data-action="register">Registrati</button>' : ""}`;
     }
+
+    function updateHeader() {
+        $(".top").classList.toggle("over-hero", route()[0] === "" && window.scrollY < 10);
+    }
+
+    window.addEventListener("scroll", updateHeader, {passive: true});
+    document.addEventListener("keydown", event => {
+        const menu = $(".account-menu[open]");
+        if (menu && event.key === "Escape") {
+            menu.open = false;
+            $("summary", menu).focus();
+        }
+    });
+    document.addEventListener("focusin", event => {
+        const menu = $(".account-menu[open]");
+        if (menu && !menu.contains(event.target)) menu.open = false;
+    });
 
     function cover(contest) {
         if (contest.banner?.token) {
@@ -382,7 +409,9 @@
                     <td class="rank rank-${row.rank}">${events.medal(row.medal)}${row.rank}</td>
                     <th scope="row"><button class="identity" data-player="${esc(row.username)}" title="Dettaglio punteggi">
                         ${row.team ? icon("users", 22) : avatar(row)}<span>${esc(events.title(row))}${me ? " (tu)" : ""} ${adminBadge(row)}
-                        ${row.team && !preview ? `<small class="team-members">${esc(row.members.join(" · "))}</small>` : ""}</span></button></th>
+                        ${row.team && !preview ? `<small class="team-members">${row.members.map((name, i) =>
+                            `<span>${esc(name)}${events.medalCounts(row.memberMedals?.[i])}</span>`).join("")}</small>` :
+                            events.medalCounts(row.medalCounts)}</span></button></th>
                     <td class="points">${score(row.total)}${preview ? " <small>pt</small>" : ""}</td>
                     ${general ? training.cells(board.id, row, score) : ""}
                     ${preview ? "" : row.scores.map((value, i) =>
@@ -400,6 +429,7 @@
                 title="Risultati di ${esc(events.title(row))}">
                 ${row.team ? icon("users", 32) : avatar(row)}<span class="place">${row.rank}</span>
                 <span class="podium-name">${events.medal(row.medal)}${esc(events.title(row))}</span>
+                ${events.medalCounts(row.medalCounts)}
                 ${adminBadge(row)}
                 <strong>${points(row.total)} pt</strong>
             </button>`).join("")}</div>`;
@@ -646,12 +676,12 @@
     function profile() {
         const {user} = catalog;
         if (!user) {
-            page("Il mio profilo", "", empty("Accedi per vedere le tue gare", "",
+            page("Impostazioni", "", empty("Accedi per vedere le tue gare", "",
                 '<button class="btn primary" data-action="login">Accedi</button>'));
             return;
         }
         const entries = catalog.contests.filter(c => c.registered || c.application);
-        page("Il mio profilo", "", `<div class="panel profile">
+        page("Impostazioni", "", `<div class="panel profile">
             <div class="account-cover" aria-hidden="true"></div>
             <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}<span class="portrait-edit">${icon("edit", 15)}</span></button>
             <div class="personal"><h2>${esc(user.username)} ${adminBadge(user)}</h2>
@@ -932,6 +962,7 @@
         clearTimeout(pollTimer);
         version++;
         const [name, id] = route();
+        updateHeader();
         drawAccount();
         const active = name === "gara" ? "gare" : ["rank", "pubblica"].includes(name) ? "training" : name;
         for (const link of $("#navigation").children) {
@@ -977,6 +1008,8 @@
     }
 
     document.addEventListener("click", async event => {
+        const menu = $(".account-menu[open]");
+        if (menu && !event.target.closest(".account-menu summary")) menu.open = false;
         const el = event.target.closest("[data-action]");
         if (!event.target.closest(".menu")) {
             $("#navigation").classList.remove("nav-open");
@@ -1036,7 +1069,7 @@
     });
     const profiles = createProfiles({
         content, esc, request, avatar, adminBadge, icon, failure,
-        currentUser: () => catalog.user, tier: training.tier, events
+        currentUser: () => catalog.user, tier: training.tier, events, byId, cover
     });
     $(".theme").innerHTML = icon("sun", 21) + icon("moon", 20);
     $(".menu").innerHTML = icon("menu", 22) + icon("close", 22);

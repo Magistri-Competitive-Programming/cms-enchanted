@@ -479,6 +479,39 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
             self.assertEqual(result["history"][0]["medal"], "gold")
             self.assertEqual(result["history"][0]["team"], "Pixel")
 
+    def test_medals_split_ties_and_can_be_reassigned(self):
+        self.client.application.service.standings_cache = StandingsCache()
+        self.enterContext(patch.multiple(config.contest_web_server,
+                                         public_archive=True, ranking_mode="public"))
+        contest = self.add_contest(name="playoff", groups=[self.get_group(
+            start=datetime(2020, 1, 1, 10), stop=datetime(2020, 1, 1, 12))])
+        task = self.add_task(contest=contest)
+        task.active_dataset = self.add_dataset(task=task)
+        for name, points in zip(("ada", "bea", "carlo", "dario", "eva"), (100., 90., 80., 80., 80.)):
+            p = self.add_participation(contest=contest, user=self.add_user(username=name))
+            submission = self.add_submission(task, p)
+            self.add_submission_result(submission, task.active_dataset, score=points, public_score=points,
+                                       score_details=[], public_score_details=[], ranking_score_details=[])
+        self.staff_login()
+        url = self.prefix + "standings/" + str(contest.id)
+
+        def publish(medals):
+            rows = self.native_get(url).json["rows"]
+            awards = [{"names": [row["username"]], "rank": row["rank"],
+                       "medal": medals.get(row["username"], "")} for row in rows]
+            self.post("medals", contest="playoff", awards=json.dumps(awards))
+            return self.native_get(url).json["rows"]
+
+        rows = publish({"eva": "silver", "carlo": "bronze", "dario": "bronze"})
+        self.assertEqual([(r["username"], r["rank"]) for r in rows],
+                         [("ada", 1), ("bea", 2), ("eva", 3), ("carlo", 4), ("dario", 4)])
+        self.assertEqual(rows[2]["medalCounts"], {"silver": 1})
+        self.assertNotIn("medalCounts", rows[0])
+        self.assertEqual(self.native_get(self.prefix + "profile/carlo").json["history"][0]["rank"], 4)
+        rows = publish({"eva": "silver", "carlo": "silver", "dario": "bronze"})
+        self.assertEqual([r["rank"] for r in rows], [1, 2, 3, 3, 4])
+        self.assertEqual([r["rank"] for r in publish({})], [1, 2, 3, 3, 3])
+
     def test_staff_enrollment_permissions(self):
         contest = self.add_contest(name="private", allow_registration=False)
         self.session.add(self.get_team(code="IT", name="Italia"))

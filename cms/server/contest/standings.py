@@ -17,7 +17,7 @@
 
 """Live standings shared by the contest overview, ranking and position indicator."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import groupby
 from time import monotonic
 
@@ -25,9 +25,12 @@ from gevent.lock import Semaphore
 from sqlalchemy import and_, case
 
 from cms.db import Contest, Participation, Submission, SubmissionResult, Task, Token, User
-from cms.db.user import applications, roster
+from cms.db.user import applications, contest_medals, roster
 from cms.grading.scoring import aggregate_task_score
 from cmscommon.constants import SCORE_MODE_MAX_SUBTASK
+
+
+MEDALS = ("gold", "silver", "bronze", "mention")
 
 
 @dataclass
@@ -38,6 +41,7 @@ class Standing:
     rank: int = 0
     team: str | None = None
     members: tuple[str, ...] = ()
+    medal: str | None = None
 
     @property
     def names(self):
@@ -52,6 +56,34 @@ class Standings:
 
     def for_user(self, username):
         return next((row for row in self.rows if username in row.names), None)
+
+
+def final_standings(contest: Contest, board: Standings) -> Standings:
+    awards = dict(contest.sa_session.query(User.username, contest_medals.c.medal)
+                  .select_from(Participation).join(Participation.user)
+                  .join(contest_medals, contest_medals.c.participation_id == Participation.id)
+                  .filter(Participation.contest_id == contest.id, ~Participation.hidden).all())
+    return rank_by_medals(board, awards)
+
+
+def rank_by_medals(board: Standings, awards: dict[str, str]) -> Standings:
+    """Apply published tie-breaks without mutating the cached scoring result."""
+    if not awards:
+        return board
+
+    ranked = []
+    for _, tied in groupby(board.rows, key=lambda row: row.total):
+        # Preserve the first place of each score group. Every distinct award
+        # inside it advances one place, regardless of how many share it.
+        rank = len(ranked) + 1
+        groups = {medal: [] for medal in (*MEDALS, None)}
+        for row in tied:
+            groups[awards.get(row.username)].append(row)
+        for medal, peers in groups.items():
+            if peers:
+                ranked.extend(replace(row, medal=medal, rank=rank) for row in peers)
+                rank += 1
+    return Standings(board.tasks, ranked, {name: row.rank for row in ranked for name in row.names})
 
 
 def _entrants(contest: Contest):

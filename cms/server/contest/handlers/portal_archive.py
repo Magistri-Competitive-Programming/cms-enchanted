@@ -15,7 +15,7 @@ from cms.db import Contest, Group, Participation, Session, Task, Team, User
 from cms.db.user import contest_banners, contest_medals, training_problems
 from cms.server.contest.authentication import registration_open
 from cms.server.contest.phase_management import compute_actual_phase
-from cms.server.contest.standings import Standing, StandingsCache
+from cms.server.contest.standings import Standing, StandingsCache, final_standings, rank_by_medals
 from .base import BaseHandler
 from .portal_account import account_data, avatar_urls, is_portal_admin, portal_admin_names, portal_user
 from .portal_events import event_catalog, inbox_count
@@ -240,6 +240,27 @@ def _column(index: int) -> str:
     return prefix + chr(ord("A") + index % 26)
 
 
+def medal_counts(session: Session, now: datetime, usernames) -> dict[str, dict[str, int]]:
+    """Only count awards from a user's visible, published contest history."""
+    names = set(usernames)
+    if not names or archive_mode() == "disabled":
+        return {}
+    totals = contest_totals(session)
+    medal = contest_medals.c.medal
+    counts = defaultdict(dict)
+    records = (session.query(User.username, medal, func.count())
+               .select_from(Participation)
+               .join(Participation.user).join(Participation.contest)
+               .join(contest_medals, contest_medals.c.participation_id == Participation.id)
+               .join(totals, totals.c.contest_id == Contest.id)
+               .filter(User.username.in_(names), ~Participation.hidden, Contest.name != TRAINING_CONTEST,
+                       Contest.main_group_id.isnot(None), totals.c.deadline < now)
+               .group_by(User.username, medal))
+    for name, kind, count in records:
+        counts[name][kind] = count
+    return counts
+
+
 def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: bool,
                  precision: int, columns: list[str], rows: list[Standing],
                  problems: list[dict], events: dict[str, int] | None = None):
@@ -257,12 +278,8 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
         rows = rows[(page - 1) * 5:page * 5]
     avatars = avatar_urls(handler, (row.username for row in rows))
     admins = portal_admin_names(handler.sql_session)
-    medals = {}
-    if isinstance(board_id, int) and not live:
-        medals = dict(handler.sql_session.query(User.username, contest_medals.c.medal)
-                      .select_from(Participation).join(Participation.user)
-                      .join(contest_medals, contest_medals.c.participation_id == Participation.id)
-                      .filter(Participation.contest_id == board_id, ~Participation.hidden).all())
+    counts = medal_counts(handler.sql_session, handler.timestamp,
+                          (name for row in rows for name in row.names))
     entries = []
     for row in rows:
         entry = {
@@ -275,8 +292,11 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
         }
         if row.team:
             entry.update(team=row.team, members=list(row.names), admin=False, avatar=None)
-        if row.username in medals:
-            entry["medal"] = medals[row.username]
+            entry["memberMedals"] = [counts.get(name, {}) for name in row.names]
+        elif row.username in counts:
+            entry["medalCounts"] = counts[row.username]
+        if row.medal:
+            entry["medal"] = row.medal
         if events is not None:
             entry["events"] = events[row.username]
             entry["tier"] = account_tier(row.total)
@@ -310,6 +330,8 @@ class PortalStandingsHandler(BaseHandler):
         live = self.timestamp <= record.deadline
         standings = self.service.standings_cache.get_for_archive(
             contest, public=mode == "public")
+        if not live:
+            standings = final_standings(contest, standings)
         columns = [_column(i) for i in range(len(standings.tasks))] if live else standings.tasks
         problems = [] if live else _problems(self.sql_session, [contest.id]).get(contest.id, [])
         _write_board(self, contest.id, mode, live, contest.score_precision,
@@ -344,12 +366,16 @@ def competition_results(session: Session, now: datetime, cache: StandingsCache,
     # Check all rosters in one query so hidden participants immediately
     # lose their contribution even if the corresponding board is cached.
     visible = defaultdict(set)
-    participants = (session.query(Participation.contest_id, User.username)
-                    .join(Participation.user)
+    awards = defaultdict(dict)
+    participants = (session.query(Participation.contest_id, User.username, contest_medals.c.medal)
+                    .select_from(Participation).join(Participation.user)
+                    .outerjoin(contest_medals, contest_medals.c.participation_id == Participation.id)
                     .filter(Participation.contest_id.in_([c.id for c in contests]),
                             ~Participation.hidden))
-    for contest_id, name in participants:
+    for contest_id, name, medal in participants:
         visible[contest_id].add(name)
+        if medal:
+            awards[contest_id][name] = medal
 
     # Sum each rounded CMS score exactly. Keeping only the running totals
     # avoids building a dense user-by-contest matrix for sparse attendance.
@@ -360,6 +386,8 @@ def competition_results(session: Session, now: datetime, cache: StandingsCache,
         board = cache.get(contest, public=mode == "public")
         if board.positions.keys() != visible[contest.id]:
             board = cache.get_for_archive(contest, public=mode == "public")
+        if username in board.positions:
+            board = rank_by_medals(board, awards[contest.id])
         for row in board.rows:
             for name in row.names:
                 scores[name] += Decimal(str(row.total))
@@ -370,6 +398,7 @@ def competition_results(session: Session, now: datetime, cache: StandingsCache,
                     "date": contest.main_group.start.isoformat() + "Z",
                     "participants": len(board.rows), "rank": row.rank, "points": row.total,
                     "team": row.team,
+                    "medal": row.medal,
                 })
 
     precision = max(contest.score_precision for contest in contests)

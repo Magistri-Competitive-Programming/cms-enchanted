@@ -22,7 +22,7 @@
     font-weight: 750;
     padding: .22rem .5rem;
 }
-.team-members { display: block; font-size: .76rem; color: var(--muted); font-weight: 550; }
+.team-members { display: flex; gap: .8rem; font-size: .77rem; color: var(--muted); font-weight: 600; }
 .team-options p { margin-top: .5rem; }
 .event-heading { flex-wrap: wrap; }
 .summary { min-width: 0; }
@@ -91,6 +91,33 @@
 }
 .rank .race-medal, .podium .race-medal { margin-right: .25rem; }
 .podium .race-medal i, .mini .race-medal i, .facts .race-medal i { width: 19px; }
+.medal-counts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .24rem;
+    margin-top: .2rem;
+    font-variant-numeric: tabular-nums;
+}
+.medal-counts .race-medal {
+    font-size: .72rem;
+    line-height: 1;
+    gap: .18rem;
+    margin: 0;
+    padding: .08rem .36rem .08rem .2rem;
+    border-radius: .45rem;
+    background: color-mix(in srgb, var(--metal) 9%, transparent);
+}
+.medal-counts .race-medal i { width: 15px; filter: none; }
+.step .medal-counts { justify-content: center; margin: 0; gap: .16rem; }
+.step .medal-counts .race-medal, .mini .medal-counts .race-medal {
+    padding: 0 .1rem;
+    gap: .08rem;
+    background: transparent;
+    font-size: .66rem;
+}
+.step .medal-counts i, .mini .medal-counts i { width: 13px; }
+.identity:has(.medal-counts):hover { text-decoration: none; }
 .trophy-case { grid-column: 1 / -1; padding: var(--pad, clamp(1.2rem, 2.4vw, 2rem)); }
 .inner .trophy-case { margin-bottom: 2rem; }
 .trophy-case h2 { display: flex; gap: .6rem; align-items: center; }
@@ -135,6 +162,10 @@
 .award-quantities { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; }
 .award-quantities input { font-size: 1.07rem; font-weight: 800; }
 .award-instructions p { flex: 1 1 13rem; }
+.award-preview-title { display: flex; justify-content: space-between; align-items: baseline; gap: .3rem; flex-wrap: wrap; font-size: .88rem; }
+.award-preview-title span { font-size: .77rem; color: var(--muted); }
+.award-row .proposed-place { font-weight: 800; border-radius: .55rem; background: var(--field); text-align: center; padding: .35rem; min-width: 2.45rem; }
+.award-row .proposed-place.changed { color: var(--live); background: color-mix(in srgb, var(--live) 12%, transparent); }
 .award-list { max-height: 39dvh; overflow-y: auto; scrollbar-width: thin; border-block: 1px solid var(--border); }
 .award-row, .award-row > div { display: flex; align-items: center; gap: .65rem; min-width: 0; }
 .award-row { justify-content: space-between; padding: .65rem .3rem; }

@@ -243,6 +243,9 @@ Un identificativo numerico apre direttamente la singola gara.
   le quantità, premi **Applica quantità** e controlla i pari merito. Puoi cambiare
   ogni riga o scegliere **Nessuna**. **Pubblica medaglie** aggiorna la classifica
   e il medagliere di ogni premiato, inclusi tutti i membri delle squadre.
+  A parità di punti, la classifica della singola gara ordina oro, argento,
+  bronzo, menzione e nessun premio. A parità di premio resta il pari merito.
+  Puoi vedere in anteprima i piazzamenti mentre scegli le medaglie.
 - Per una gara individuale a inviti lascia disattivato `allow_registration`. Accedi al
   portale con un account fidato indicato in `portal_admins`, apri la gara
   e scegli **Aggiungi partecipante**. Inserisci il nome utente di un

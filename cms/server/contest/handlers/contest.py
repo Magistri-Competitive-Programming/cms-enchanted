@@ -60,9 +60,10 @@ from cms.server.contest.authentication import (
 from cmscommon.datetime import get_timezone
 from .base import BaseHandler
 from .portal_account import portal_admin_names
-from .portal_archive import published_mode
+from .portal_archive import medal_counts, published_mode
 from .training_contest import TRAINING_CONTEST, visible_training
 from ..phase_management import compute_actual_phase
+from ..standings import final_standings
 
 
 logger = logging.getLogger(__name__)
@@ -269,8 +270,17 @@ class ContestHandler(BaseHandler):
         return ret
 
     def get_standings(self):
-        return self.service.standings_cache.get(
-            self.contest, self.r_params["ranking_mode"] == "public")
+        cache = self.service.standings_cache
+        public = self.r_params["ranking_mode"] == "public"
+        if "archive_url" in self.r_params:
+            return final_standings(self.contest, cache.get_for_archive(self.contest, public))
+        return cache.get(self.contest, public)
+
+    def get_medal_counts(self, rows):
+        if not self.is_multi_contest():
+            return {}
+        return medal_counts(self.sql_session, self.timestamp,
+                            (name for row in rows for name in row.names))
 
     def get_login_url(self):
         """The login url depends on the contest name, so we can't just

@@ -35,6 +35,26 @@ function createProfiles(options) {
             </fieldset>`;
     }
 
+    function portrait(data) {
+        return `<div class="player-portrait">
+            ${avatar(data)}
+            <svg viewBox="0 0 152 152" aria-hidden="true" fill="none">
+                <defs>
+                    <linearGradient id="portrait-ring" x1="0" y1="0" x2="1" y2="1">
+                        <stop stop-color="#fff5c3"/><stop offset=".35" stop-color="#f0beff"/>
+                        <stop offset=".7" stop-color="#8551e5"/><stop offset="1" stop-color="#8ae6ff"/>
+                    </linearGradient>
+                    <path id="portrait-star" d="M0-12 3-3 12 0 3 3 0 12-3 3-12 0-3-3Z"/>
+                </defs>
+                <circle cx="76" cy="76" r="63" stroke="url(#portrait-ring)" stroke-width="2.5"/>
+                <circle cx="76" cy="76" r="69" stroke="#dac6ff" stroke-opacity=".48" stroke-dasharray="2 6" />
+                <use href="#portrait-star" x="30" y="30" fill="#ffe991"/>
+                <use href="#portrait-star" x="126" y="117" fill="#eedfff"/>
+                <use href="#portrait-star" transform="translate(137 100) scale(.5)" fill="#b0edff"/>
+            </svg>
+        </div>`;
+    }
+
     function identity(data) {
         const {competitions, training} = data;
         const own = data.username === currentUser()?.username;
@@ -44,16 +64,16 @@ function createProfiles(options) {
         const podiums = data.history.filter(event => event.rank && event.rank <= 3).length;
         return `<header class="panel player-head">
             <div class="player-banner">
-                ${avatar(data)}
+                ${portrait(data)}
                 <div class="player-name">
                     <div>${tier(data.tier)} ${adminBadge(data)}</div>
                     <h1><bdi>${esc(data.username)}</bdi></h1>
                     <a href="#/rank">${next
-                        ? `<span>${number(next.points - competitions.points)} pt gara per ${esc(next.name)}</span>
-                           <progress aria-label="Verso ${esc(next.name)}" value="${competitions.points}" max="${next.points}"></progress>`
+                        ? `<progress aria-label="Verso ${esc(next.name)}" value="${competitions.points}" max="${next.points}"></progress>
+                           <span>${number(next.points - competitions.points)} pt gara per <strong>${esc(next.name)}</strong> ${icon("next", 14)}</span>`
                         : "Rank massimo raggiunto"}</a>
                 </div>
-                ${own ? `<a href="#/profilo" class="btn glass">${icon("user")} Gestisci profilo</a>` : options.events?.profileAction(data) || ""}
+                ${own ? `<a href="#/profilo" class="btn glass">${icon("edit", 16)} Impostazioni</a>` : options.events?.profileAction(data) || ""}
             </div>
             ${data.bio || social ? `<div class="player-about">
                 ${data.bio ? `<p dir="auto">${esc(data.bio)}</p>` : ""}
@@ -101,6 +121,7 @@ function createProfiles(options) {
             <div class="player-calendar" tabindex="0" role="group" aria-label="Attività giornaliera in UTC">
                 <div class="player-dates" aria-hidden="true">
                     <div class="player-months">${months.map(m => `<span>${m}</span>`).join("")}</div>
+                    <div class="player-weekdays"><span>lun</span><span>mer</span><span>ven</span><span>dom</span></div>
                     <div class="player-days">${cells.join("")}</div>
                 </div>
             </div>
@@ -114,6 +135,7 @@ function createProfiles(options) {
         const peak = Math.max(1, ...byDifficulty.map(d => d.total));
         return `<section class="panel player-practice">
             <h2>${icon("code", 22)} Training <a href="#/training" class="link">Problemi ${icon("arrow", 16)}</a></h2>
+            <div class="player-practice-totals"><span><strong>${solved}</strong> / ${total} risolti</span><span>${attempted} tentati</span></div>
             <div class="player-bars" role="list" aria-label="Problemi risolti per difficoltà">
                 ${byDifficulty.map(d => {
                     const title = `Difficoltà ${d.difficulty} · ${d.solved} su ${d.total} risolti`;
@@ -125,7 +147,7 @@ function createProfiles(options) {
                         ${d.difficulty}</div>`;
                 }).join("")}
             </div>
-            <div class="player-legend"><span>${solved}/${total} risolti</span><span>${attempted} tentati</span><span>Difficoltà</span></div>
+            <div class="player-legend"><span>Risolti</span><span>Disponibili</span><span>Difficoltà</span></div>
             ${badges.length ? `<a class="player-awards" href="#/rank">${badges.map(b =>
                 `<span class="award">${icon("medal", 15)} ${esc(b)}</span>`).join("")}</a>` : ""}
         </section>`;
@@ -151,17 +173,26 @@ function createProfiles(options) {
         </div>`;
     }
 
+    function raceResult(race) {
+        const contest = options.byId?.(race.id);
+        const art = contest && options.cover ? options.cover(contest) : "";
+        return `<a class="player-race" href="#/classifiche/${encodeURIComponent(race.id)}">
+            <div class="player-race-title">${art}
+                <div><strong>${esc(race.title)}</strong>
+                <small>${dateLabel.format(new Date(race.date))}${race.team ? " · " + esc(race.team) : ""}</small></div>
+            </div>
+            <div class="player-prize">${options.events?.medal(race.medal, true) || ""}</div>
+            <div data-rank="${esc(race.rank)}"><strong>${place(race.rank)}</strong> <small>su ${race.participants}</small></div>
+            <strong>${number(race.points)} pt</strong>${icon("next")}
+        </a>`;
+    }
+
     function contests(data) {
         const history = data.history;
         return `<section class="panel player-history"><h2>${icon("trophy", 22)} Storico gare
             <a href="#/archivio" class="link">Archivio ${icon("arrow", 16)}</a></h2>
-            ${history.length ? `${trend(history, data.competitions.points)}
-                ${history.map(race => `<a class="player-race" href="#/classifiche/${encodeURIComponent(race.id)}">
-                    <div><strong>${esc(race.title)} ${options.events?.medal(race.medal, true) || ""}</strong>
-                        <small>${dateLabel.format(new Date(race.date))}${race.team ? " · " + esc(race.team) : ""}</small></div>
-                    <div data-rank="${esc(race.rank)}"><strong>${place(race.rank)}</strong> <small>su ${race.participants}</small></div>
-                    <strong>${number(race.points)} pt</strong>${icon("next")}
-                </a>`).join("")}` : "<p>Ancora nessun risultato nelle gare concluse.</p>"}
+            ${history.length ? trend(history, data.competitions.points) + history.map(raceResult).join("") :
+                "<p>Ancora nessun risultato nelle gare concluse.</p>"}
         </section>`;
     }
 

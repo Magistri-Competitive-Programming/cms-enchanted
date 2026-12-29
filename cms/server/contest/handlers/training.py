@@ -23,7 +23,7 @@ from .portal_account import (
     AccountError, AccountHandler, avatar_urls, is_portal_admin, portal_admin_filter, portal_user,
 )
 from .portal_archive import (
-    EXPERT, TIERS, account_tier, competition_totals, contest_totals, eligible_sources,
+    EXPERT, TIERS, account_tier, competition_totals, contest_totals, eligible_sources, medal_counts,
 )
 from .training_contest import TRAINING_CONTEST, training_roster
 
@@ -204,8 +204,11 @@ class TrainingHandler(BaseHandler):
         if data["me"] and data["me"]["rank"] is None:
             entries = [*entries, data["me"]]
         avatars = avatar_urls(self, (entry["username"] for entry in entries))
+        counts = medal_counts(self.sql_session, self.timestamp, (entry["username"] for entry in entries))
         for entry in entries:
             entry["avatar"] = avatars.get(entry["username"])
+            if entry["username"] in counts:
+                entry["medalCounts"] = counts[entry["username"]]
         data["sources"] = []
         if data["admin"]:
             data["sources"] = [{

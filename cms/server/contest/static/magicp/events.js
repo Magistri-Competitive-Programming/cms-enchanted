@@ -14,6 +14,14 @@ function createEvents(options) {
             <i role="img" aria-label="${labels[type]}"></i>${text ? labels[type] : ""}</span>`;
     }
 
+    function medalCounts(counts) {
+        const won = types.filter(type => counts?.[type] > 0);
+        if (!won.length) return "";
+        return `<span class="medal-counts">${won.map(type =>
+            `<span class="race-medal ${type}" title="${labels[type]} · ${counts[type]}">
+                <i role="img" aria-label="${labels[type]}"></i>${counts[type]}</span>`).join("")}</span>`;
+    }
+
     function showcase(races) {
         const wins = races.filter(c => types.includes(c.medal));
         if (!wins.length) return "";
@@ -41,10 +49,12 @@ function createEvents(options) {
                 <input type="hidden" name="contest" value="${esc(contest.name)}">
                 <div class="award-quantities">${types.map(type => `<label>${medal(type, true)}
                     <input type="number" min="0" max="${board.rows.length}" required data-count="${type}" value="${counts(type)}"></label>`).join("")}</div>
-                <div class="award-instructions"><p>Le quantità seguono l’ordine in classifica, anche a pari merito. Puoi poi modificare ogni riga.</p>
+                <div class="award-instructions"><p>Distribuisci i premi in ordine di classifica o scegli per ogni riga. A pari punti decide la medaglia.</p>
                     <button class="btn" type="button" id="distribute">Applica quantità</button></div>
+                <div class="award-preview-title"><strong>Anteprima posizioni</strong>
+                    <span>Stessi punti e stesso premio, stessa posizione</span></div>
                 <div class="award-list">${board.rows.map((row, i) => `<div class="award-row">
-                    <div><small>#${row.rank}</small><strong>${esc(title(row))}</strong><small>${row.total.toLocaleString("it-IT")} pt</small></div>
+                    <div><small class="proposed-place">#${row.rank}</small><strong>${esc(title(row))}</strong><small>${row.total.toLocaleString("it-IT")} pt</small></div>
                     <div class="award-picks" role="radiogroup" aria-label="Premio per ${esc(title(row))}">
                     ${choices.map(type => `<label title="${labels[type] || "Nessuna"}">
                         <input type="radio" name="award-${i}" value="${type}" aria-label="${labels[type] || "Nessuna"}"
@@ -60,6 +70,23 @@ function createEvents(options) {
         const selected = row => $("input:checked", row).value;
         const error = $(".error", form);
         let dirty = false;
+        // Keep the controls in place while showing the rank after publication.
+        function preview(picks) {
+            let first = 0;
+            while (first < rows.length) {
+                let end = first + 1;
+                while (end < rows.length && board.rows[end].total === board.rows[first].total) end++;
+                const present = new Set(picks.slice(first, end));
+                const groups = choices.filter(type => present.has(type));
+                for (let i = first; i < end; i++) {
+                    const rank = first + 1 + groups.indexOf(picks[i]);
+                    const place = $(".proposed-place", rows[i]);
+                    place.textContent = "#" + rank;
+                    place.classList.toggle("changed", rank !== board.rows[i].rank);
+                }
+                first = end;
+            }
+        }
         function distribute() {
             if (!form.reportValidity()) return false;
             const medals = inputs.flatMap(input => Array(input.valueAsNumber).fill(input.dataset.count));
@@ -69,6 +96,7 @@ function createEvents(options) {
                 return false;
             }
             rows.forEach((row, i) => { $(`input[value="${medals[i] || ""}"]`, row).checked = true; });
+            preview(rows.map(selected));
             dirty = false;
             return true;
         }
@@ -78,6 +106,7 @@ function createEvents(options) {
                 dirty = true;
             } else {
                 const picks = rows.map(selected);
+                preview(picks);
                 inputs.forEach(input => { input.value = picks.filter(t => t === input.dataset.count).length; });
                 dirty = false;
                 error.hidden = true;
@@ -149,9 +178,11 @@ function createEvents(options) {
 
     function friendRow(person) {
         const {username, state} = person;
-        return `<div class="social-row">
-            <a class="identity" href="#/profilo/${encodeURIComponent(username)}">${avatar(person)} <strong>${esc(username)}</strong></a>
-            <div class="buttons">${state === "received" ? friendButton(username, "accept", "Accetta", "primary") : ""}
+        return `<div class="friend-row" role="listitem">
+            <a class="identity" href="#/profilo/${encodeURIComponent(username)}">${avatar(person)}
+                <span><strong>${esc(username)}</strong><small>Vedi profilo ${icon("arrow", 14)}</small></span></a>
+            <div class="buttons" role="group" aria-label="Azioni per ${esc(username)}">
+            ${state === "received" ? friendButton(username, "accept", icon("check", 16) + " Accetta", "primary") : ""}
             ${friendButton(username, "remove", {friends: "Rimuovi", sent: "Annulla richiesta", received: "Rifiuta"}[state])}</div>
         </div>`;
     }
@@ -220,23 +251,43 @@ function createEvents(options) {
             page(heading, "", empty("Accedi al tuo account", "", '<button class="btn primary" data-action="login">Accedi</button>'));
             return;
         }
-        page(heading, "", `<div class="board-tabs">
+        page(heading, "", `<div class="social-tabs" role="group" aria-label="Notifiche e amici">
             <a href="#/notifiche" ${friends ? "" : 'aria-current="page"'}>${icon("bell")} Notifiche</a>
             <a href="#/amici" ${friends ? 'aria-current="page"' : ""}>${icon("users")} Amici</a>
-            </div><div id="social-page"><p class="loading">Caricamento…</p></div>`);
+            </div><div id="social-page"><p class="loading" role="status">Caricamento…</p></div>`);
         const box = $("#social-page");
         try {
             const data = await request("inbox");
             if (!box.isConnected) return;
             const section = (name, html) => html ? `<section class="panel social-box"><h2>${name}</h2>${html}</section>` : "";
-            const people = state => data.people.filter(p => p.state === state).map(friendRow).join("");
-            const incoming = section("Richieste di amicizia", people("received"));
+            const people = (state, label, symbol) => {
+                const rows = data.people.filter(p => p.state === state);
+                if (!rows.length && state !== "friends") return "";
+                const list = rows.length ? `<div class="friend-list ${state}" role="list">${rows.map(friendRow).join("")}</div>` :
+                    `<div class="friends-empty">${icon("users", 32)}<strong>Ancora nessun amico</strong>
+                        <p>Invia una richiesta qui sopra o dal profilo di un partecipante.</p></div>`;
+                return section(`${icon(symbol, 21)} ${label} <span class="friend-count">${rows.length}</span>`, list);
+            };
+            const incoming = people("received", "Richieste di amicizia", "bell");
             if (friends) {
-                box.innerHTML = `<form id="friend-search" class="panel social-box">
-                    <label>Nuova amicizia<input name="username" required maxlength="50" autocomplete="off" placeholder="Username MagiCP"></label>
-                    <button class="btn primary">${icon("users")} Invia richiesta</button></form>
-                    ${incoming}${section("I tuoi amici", people("friends") || "<p>Quando una richiesta viene accettata, l’amicizia compare qui.</p>")}
-                    ${section("Richieste inviate", people("sent"))}`;
+                box.innerHTML = `<form id="friend-search" class="panel" aria-labelledby="friend-title">
+                    <h2 id="friend-title">Aggiungi un amico</h2>
+                    <div class="friend-entry">
+                        <label><span class="sr-only">Username MagiCP</span>${icon("user", 19)}
+                            <input name="username" required maxlength="50" autocomplete="off" autocapitalize="none"
+                                spellcheck="false" placeholder="Username MagiCP"></label>
+                        <button class="btn primary">Invia richiesta ${icon("arrow", 17)}</button>
+                    </div>
+                    <div class="friends-sky" aria-hidden="true">
+                        <svg viewBox="0 0 320 158" fill="none">
+                            <path d="M56 94 156 44 263 94 56 94Z" stroke="#dac4ff" stroke-dasharray="4 5"/>
+                            <ellipse cx="160" cy="79" rx="150" ry="62" transform="rotate(-8 160 79)" stroke="#d4b8ff" opacity=".36"/>
+                            <path fill="#fff5ce" d="M37 20v6h6v4h-6v6h-4v-6h-6v-4h6v-6zM219 110v5h5v3h-5v5h-3v-5h-5v-3h5v-5zM270 25v4h4v3h-4v4h-3v-4h-4v-3h4v-4z"/>
+                        </svg>
+                        <span class="avatar sprite tone-0"></span><span class="avatar sprite tone-1"></span><span class="avatar sprite tone-2"></span>
+                    </div></form>
+                    ${incoming}${people("friends", "I tuoi amici", "users")}
+                    ${people("sent", "Richieste inviate", "clock")}`;
                 $("#friend-search").onsubmit = event => {
                     event.preventDefault();
                     friendship("send", event.target.elements.username.value);
@@ -297,6 +348,6 @@ function createEvents(options) {
             button.disabled = false;
         }
     });
-    return {medal, showcase, awardEditor, tournamentFields, inviteFields, suggestFriends,
+    return {medal, medalCounts, showcase, awardEditor, tournamentFields, inviteFields, suggestFriends,
         profileAction, eventPanel, social, names, title};
 }
