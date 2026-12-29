@@ -64,6 +64,7 @@ function createProfiles(options) {
         const podiums = data.history.filter(event => event.rank && event.rank <= 3).length;
         return `<header class="panel player-head">
             <div class="player-banner">
+                ${options.profileArt?.(data.banner) || ""}
                 ${portrait(data)}
                 <div class="player-name">
                     <div>${tier(data.tier)} ${adminBadge(data)}</div>

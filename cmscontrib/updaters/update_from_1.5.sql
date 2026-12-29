@@ -156,6 +156,13 @@ CREATE TABLE contest_banners (
 );
 
 -- MagiCP account images, kept outside portable contest exports.
+CREATE TABLE user_banners (
+    user_id integer PRIMARY KEY REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
+    preset integer,
+    token varchar(32) UNIQUE,
+    image bytea
+);
+
 CREATE TABLE user_avatars (
     user_id integer PRIMARY KEY REFERENCES users(id) ON UPDATE CASCADE ON DELETE CASCADE,
     token varchar(32) NOT NULL UNIQUE,

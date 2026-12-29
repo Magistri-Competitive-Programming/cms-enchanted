@@ -140,6 +140,8 @@ ranking_mode = "public"
 # MagiCP portal (multi-contest CWS only). Creating an account does not
 # enroll it in a contest. Each contest has its own registration policy.
 portal_registration = true
+# Portal login lifetime in seconds (7 days), independent of contest sessions.
+portal_cookie_duration = 604800
 # Trusted CMS contestant accounts can enroll other users in contests,
 # publish practice problems, moderate tags and display an ADMIN badge.
 # These accounts have no additional access to the AdminWebServer.

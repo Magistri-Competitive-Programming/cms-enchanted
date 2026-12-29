@@ -16,13 +16,13 @@ function createTraining(options) {
     const ranking = `<a class="link" href="#/classifiche/training">${icon("trophy")}Classifica training</a>`;
     const tag = text => `<span class="tag">${esc(text)}</span>`;
 
-    function tier(name) {
+    function tier(name, compact = false) {
         return `<span class="tier" data-tier="${esc(name)}">
             <svg width="24" height="25" viewBox="0 0 30 32" fill="currentColor" aria-hidden="true">
                 <path d="M15 1 28 8v13L15 31 2 21V8Z" opacity=".22"/>
                 <path d="m15 4 10 5v10l-10 8L5 19V9Z" fill="none" stroke="currentColor" stroke-width="2"/>
                 <path d="m15 7 6 7-6 10-6-10Z"/><path d="M15 7v17l6-10Z" fill="#14142a" opacity=".33"/>
-            </svg>${esc(name)}</span>`;
+            </svg>${compact ? "" : esc(name)}</span>`;
     }
 
     function medal(name, compact = false) {

@@ -42,16 +42,46 @@
     box-shadow: 0 8px 26px #0e07200a;
 }
 .player-head { overflow: hidden; }
+.player-banner, .personal-preview, .account-cover { position: relative; isolation: isolate; }
+.profile-art {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    background: #160e2b url("hero.webp") 68% 33% / cover;
+}
+.profile-art img { width: 100%; height: 100%; object-fit: cover; }
+.profile-art .cover {
+    position: absolute;
+    width: 100%;
+    top: 50%;
+    transform: translateY(-50%);
+    border-radius: 0;
+}
+.profile-art::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 8% 50%, #8650cf52, transparent 26%),
+                linear-gradient(90deg, #170d32db, #170832ba 36%, transparent 75%),
+                linear-gradient(0deg, #110b23b0, transparent 48%);
+}
+.personal-preview.banner-preview {
+    min-height: 8rem;
+    padding-inline: 1.4rem;
+    color: white;
+    background: #160e2b;
+    font-size: 1.3rem;
+    text-shadow: 0 1px 8px #170832;
+}
+.personal-preview .profile-art .cover { width: 100%; }
+.personal-preview .avatar { width: 3.6rem; height: 3.6rem; box-shadow: 0 0 0 3px #140b28; }
 .player-banner {
     display: grid;
     align-items: center;
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: clamp(.85rem, 1.8vw, 1.5rem);
     padding: clamp(2rem, 4vw, 3rem) var(--pad);
-    background: radial-gradient(circle at 8% 50%, #8650cf52, transparent 26%),
-                linear-gradient(90deg, #170d32db, #170832ba 36%, transparent 75%),
-                linear-gradient(0deg, #110b23b0, transparent 48%),
-                url("hero.webp") 68% 33% / cover, #160e2b;
     box-shadow: inset 0 -1px #ffffff18;
     color: white;
 }
@@ -324,9 +354,9 @@
         grid-template-columns: auto minmax(0, 1fr);
         gap: 1rem .75rem;
         padding-block: 1.5rem 1.2rem;
-        background-position: center, center, center, 48% center;
-        background-color: #170c30;
     }
+    .player-banner .profile-art { background-position: 48% center; }
+    .player-banner .profile-art::after { background: linear-gradient(90deg, #140c2eaa, #15063263); }
     .player-banner .btn { grid-column: 1/-1; justify-self: stretch; font-size: .85rem; }
     .player-portrait { width: clamp(4.75rem, 22vw, 7rem); }
     .player-name h1 { font-size: clamp(1.6rem, 6vw, 2rem); margin-block: .4rem .8rem; }

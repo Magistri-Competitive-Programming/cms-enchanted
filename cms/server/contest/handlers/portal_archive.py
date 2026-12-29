@@ -219,13 +219,24 @@ class PortalCatalogHandler(BaseHandler):
         self.set_header("Cache-Control", "private, no-store")
         user = portal_user(self)
         contests = catalog(self.sql_session, user, self.timestamp)
+        account = account_data(self, user)
+        if user is not None and account is not None:
+            # Only load boards that can contribute to this account's tier.
+            published = [c["id"] for c in contests if c["registered"]
+                         and c["standingsAvailable"] and not c["standingsLive"]]
+            scores = {}
+            if published:
+                scores, _, _, _ = competition_results(
+                    self.sql_session, self.timestamp, self.service.standings_cache,
+                    contest_ids=published)
+            account["tier"] = account_tier(scores.get(user.username, 0))
         teams = []
         if is_portal_admin(user) or any(c["registrationOpen"] for c in contests):
             teams = [{"code": t.code, "name": t.name}
                      for t in self.sql_session.query(Team).order_by(Team.name)]
         self.write({
             "now": self.timestamp.isoformat() + "Z",
-            "user": account_data(self, user) if user is not None else None,
+            "user": account,
             "registrationEnabled": config.contest_web_server.portal_registration,
             "rankingMode": archive_mode(),
             "contests": contests,
@@ -346,7 +357,7 @@ def competition_totals(session: Session, now: datetime, cache: StandingsCache
 
 
 def competition_results(session: Session, now: datetime, cache: StandingsCache,
-                        username: str | None = None
+                        username: str | None = None, *, contest_ids: list[int] | None = None
                         ) -> tuple[dict[str, float], dict[str, int], int, list[dict]]:
     """Optionally collect one user's public history in the same ranking pass."""
     mode = archive_mode()
@@ -354,12 +365,16 @@ def competition_results(session: Session, now: datetime, cache: StandingsCache,
         return {}, {}, 0, []
 
     totals = contest_totals(session)
-    contests = (session.query(Contest)
-                .join(Contest.main_group)
-                .join(totals, totals.c.contest_id == Contest.id)
-                .filter(Contest.name != TRAINING_CONTEST, totals.c.deadline < now)
-                .options(contains_eager(Contest.main_group), selectinload(Contest.tasks).load_only(
-                    Task.name, Task.score_mode, Task.score_precision)).all())
+    query = (session.query(Contest)
+             .join(Contest.main_group)
+             .join(totals, totals.c.contest_id == Contest.id)
+             .filter(Contest.name != TRAINING_CONTEST, totals.c.deadline < now))
+    if contest_ids is not None:
+        query = query.filter(Contest.id.in_(contest_ids))
+    contests = query.options(
+        contains_eager(Contest.main_group),
+        selectinload(Contest.tasks).load_only(Task.name, Task.score_mode, Task.score_precision),
+    ).all()
     if not contests:
         return {}, {}, 0, []
 

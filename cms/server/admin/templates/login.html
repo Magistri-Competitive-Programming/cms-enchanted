@@ -12,19 +12,20 @@
     <script src="{{ static_url("static", "theme.js") }}"></script>
     <title>MagiCP · Admin</title>
   </head>
-  <body class="admin">
+  <body class="admin admin-login">
     <header class="admin-bar">
-      <span class="workspace-brand"><img width="30" src="{{ static_url('static', 'magicp.svg') }}" alt=""> MagiCP <span class="admin-context">Administration</span></span>
+      <span class="workspace-brand"><img width="30" src="{{ static_url('static', 'magicp.svg') }}" alt="">
+        <span>Magi<b>CP</b></span><span class="admin-context">Admin</span></span>
       {% include "theme_button.html" %}
     </header>
     <div id="login-content">
 
 {% if admin is undefined %}
-<h1>Welcome</h1>
+<img width="44" src="{{ static_url('static', 'magicp.svg') }}" alt="">
+<h1>Admin sign in</h1>
     {% if handler.get_argument("login_error", "") != "" %}
 <h4 class="alert">Failed to log in.</h4>
     {% endif %}
-<p>Please log in:</p>
 <form action="{{ url("login") }}" method="POST">
   {{ xsrf_form_html|safe }}
   {% set next_page = handler.get_argument("next", none) %}
@@ -34,7 +35,7 @@
   <div class="section">
     <label>
       <span>Username</span>
-      <input type="text" name="username" autofocus>
+      <input type="text" name="username" autocomplete="username" autofocus>
     </label>
   </div>
   <div class="section">
@@ -44,7 +45,7 @@
     </label>
   </div>
   <div class="section">
-    <button type="submit">Login</button>
+    <button type="submit">Sign in</button>
     <button type="reset">Reset</button>
   </div>
 </form>

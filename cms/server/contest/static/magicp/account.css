@@ -9,7 +9,16 @@
     margin: calc(-1 * var(--inset)) calc(-1 * var(--inset)) 0;
     background: linear-gradient(95deg, #180e37db, #3c158722 66%), url("hero.webp") 58% 47% / cover;
 }
-.account-cover { height: clamp(7rem, 16vw, 11rem); flex: 0 0 calc(100% + 2 * var(--inset)); }
+.account-cover {
+    height: clamp(7rem, 16vw, 11rem);
+    flex: 0 0 calc(100% + 2 * var(--inset));
+    display: flex;
+    justify-content: flex-end;
+    align-items: flex-start;
+    padding: 1rem;
+}
+.account-cover .btn { font-size: .83rem; min-height: 2.45rem; }
+.account-cover .profile-art::after { background: linear-gradient(95deg, #180e37a1, #3c158711 66%); }
 .profile .portrait {
     position: relative;
     margin-top: -3.4rem;

@@ -63,7 +63,7 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         app.service = SimpleNamespace(
             contest_id=None, translations={"en": DEFAULT_TRANSLATION},
             jinja2_environment=Mock(), static_file_hasher=Mock(), file_cacher=Mock(),
-            evaluation_service=Mock())
+            evaluation_service=Mock(), standings_cache=StandingsCache())
         app.service.file_cacher.put_file_content.return_value = "b" * 40
         self.evaluation = app.service.evaluation_service
         app.service.jinja2_environment.get_template.return_value.generate.return_value = []
@@ -285,6 +285,7 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         cookie = self.client.get_cookie(PORTAL_COOKIE)
         self.assertTrue(cookie.secure)
         self.assertTrue(cookie.http_only)
+        self.assertEqual(cookie.max_age, config.contest_web_server.portal_cookie_duration)
         account = self.session.query(User).one()
         self.assertTrue(account.password.startswith("bcrypt:"))
         self.assertTrue(validate_password(account.password, self.credentials["password"]))
@@ -353,6 +354,23 @@ class TestPortalAccounts(DatabaseMixin, unittest.TestCase):
         self.register()
         for name in ("staff", "coach", "Coach24"):
             self.post("username", 409, username=name, currentPassword=self.credentials["password"])
+
+    def test_profile_banner(self):
+        self.post("profile-banner", 401, mode="0")
+        self.register()
+        self.post("profile-banner", 400, mode="12")
+        self.post("profile-banner", mode="0")
+        profile = self.prefix + "profile/alice"
+        self.assertEqual(self.native_get(profile).json["banner"]["preset"], 0)
+        data = BytesIO()
+        Image.new("RGB", (480, 120)).save(data, "PNG")
+        data.seek(0)
+        self.post("profile-banner", mode="upload", banner=(data, "panorama.png"))
+        url = self.prefix + "profile-banner/" + self.native_get(profile).json["banner"]["token"]
+        self.assertEqual(self.native_get(url).content_type, "image/webp")
+        self.post("profile-banner", mode="auto")
+        self.assertIsNone(self.native_get(profile).json["banner"])
+        self.assertEqual(self.native_get(url).status_code, 404)
 
     def test_contest_banners(self):
         self.add_contest(name="winter")

@@ -8,7 +8,20 @@
 .scene-9 { background-position: 0 100%; }
 .scene-10 { background-position: 50% 100%; }
 .scene-11 { background-position: 100% 100%; }
-#modal:has([data-endpoint="banner"]) { width: min(94%, 610px); }
+#modal:has([data-endpoint="banner"], [data-endpoint="profile-banner"]) { width: min(94%, 610px); }
+#modal:has([data-endpoint="profile-banner"]) { padding-block: 1.25rem; }
+#modal:has([data-endpoint="profile-banner"]) h2 { margin-bottom: .85rem; }
+#modal form[data-endpoint="profile-banner"] { gap: .65rem; }
+[data-endpoint="profile-banner"] input::file-selector-button {
+    font: inherit; color: var(--accent); background: var(--tint); cursor: pointer;
+    border: 0; border-radius: .4rem; margin-right: .55rem; padding: .2rem .55rem;
+}
+[data-endpoint="profile-banner"] .banner-scenes { gap: .5rem; }
+[data-endpoint="profile-banner"] .banner-scenes button { gap: .25rem; padding: .3rem; font-size: .73rem; }
+[data-endpoint="profile-banner"] .banner-scenes .cover { aspect-ratio: 1.85; background-size: 304% auto; }
+[data-endpoint="profile-banner"] .banner-scenes :is(.scene-0,.scene-1,.scene-2,.scene-6,.scene-7,.scene-8) { background-position-y: 16%; }
+[data-endpoint="profile-banner"] .banner-scenes :is(.scene-3,.scene-4,.scene-5,.scene-9,.scene-10,.scene-11) { background-position-y: 84%; }
+[data-endpoint="profile-banner"] .personal-preview { overflow: hidden; border-radius: 12px; }
 .banner-scenes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .banner-scenes button { min-width: 0; font-size: .79rem; }
 .team-tag, .inbox-bell b, .social-info > small, .roster-names > span {

@@ -227,6 +227,16 @@ contest_banners = Table(
 )
 
 
+user_banners = Table(
+    "user_banners", metadata,
+    Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",
+                                         ondelete="CASCADE"), primary_key=True),
+    Column("preset", Integer),
+    Column("token", String(32), unique=True),
+    Column("image", LargeBinary),
+)
+
+
 user_avatars = Table(
     "user_avatars", metadata,
     Column("user_id", Integer, ForeignKey(User.id, onupdate="CASCADE",

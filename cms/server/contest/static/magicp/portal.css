@@ -177,8 +177,22 @@ nav [aria-current]::after {
 .account-menu summary:focus-visible { outline: 2px solid var(--accent); }
 .account-menu summary::-webkit-details-marker { display: none; }
 .account-menu[open] summary, .account-menu summary:hover { background: var(--field); }
-.account-menu summary svg { color: var(--muted); transition: transform .18s ease; }
-.account-menu[open] summary svg { transform: rotate(180deg); }
+.account-menu summary > svg { color: var(--muted); transition: transform .18s ease; }
+.account-menu[open] summary > svg { transform: rotate(180deg); }
+.account-menu strong { line-height: 1.25; }
+.account-menu strong small { display: block; color: var(--muted); font-size: .72rem; font-weight: 650; }
+.nav-portrait { position: relative; display: flex; margin-right: .25rem; }
+.nav-portrait .avatar { width: 36px; height: 36px; }
+.nav-portrait .tier {
+    position: absolute;
+    bottom: -3px;
+    right: -5px;
+    padding: 2px;
+    border-radius: 50%;
+    background: var(--surface);
+    box-shadow: 0 1px 5px #09011e38, inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+}
+.nav-portrait .tier svg { width: 16px; height: 16px; }
 .account-popover {
     position: absolute;
     top: calc(100% + .8rem);

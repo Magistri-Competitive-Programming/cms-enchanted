@@ -140,8 +140,11 @@
             ? `<a class="icon-btn inbox-bell" href="#/notifiche" aria-label="Notifiche (${catalog.notifications})" title="Notifiche e amici">
                    ${icon("bell", 21)}${catalog.notifications ? `<b>${catalog.notifications}</b>` : ""}</a>
                <details class="account-menu">
-                   <summary class="identity" aria-label="Menu di ${esc(user.username)}">
-                       ${avatar(user)}<strong>${esc(user.username)}</strong>${icon("down", 16)}
+                   <summary class="identity" aria-label="Menu di ${esc(user.username)}, rank ${esc(user.tier)}">
+                       <span class="nav-portrait" title="Rank · ${esc(user.tier)}">
+                           ${avatar(user)}${training.tier(user.tier, true)}
+                       </span>
+                       <strong>${esc(user.username)}<small>${esc(user.tier)}</small></strong>${icon("down", 16)}
                    </summary>
                    <div class="account-popover">
                        <a href="#/profilo">${icon("settings")} Impostazioni</a>
@@ -190,24 +193,35 @@
         return `<span class="cover scene-${contest.banner?.preset ?? type}" aria-hidden="true"></span>`;
     }
 
-    function bannerFields(contest) {
-        const scenes = ["Inverno", "Natale", "Halloween", "Primavera", "Foresta", "Notte",
-            "Pasqua", "Estate", "Autunno", "Carnevale", "Capodanno", "Squadre"];
-        const current = contest.banner?.preset ?? (contest.banner?.token ? "current" : "auto");
-        const choice = (mode, name, art) => `<button type="button" data-scene="${mode}"
-            aria-pressed="${mode === current}">${art}<span>${name}</span></button>`;
-        return `<input type="hidden" name="contest" value="${esc(contest.name)}">
-            <input type="hidden" name="mode" value="${current}">
-            <div class="banner-preview">${cover(contest)}<strong>${esc(contest.title)}</strong></div>
-            <div class="banner-scenes" role="group" aria-label="Copertine MagiCP">
-                ${scenes.map((name, i) => choice(i, name, cover({...contest, banner: {preset: i}}))).join("")}
-            </div>
-            ${choice("auto", "Usa la copertina automatica", icon("refresh"))}
-            <label>Immagine personalizzata<input name="banner" type="file" accept="image/png,image/jpeg,image/webp"></label>
-            <p>PNG, JPEG o WebP fino a 2 MB. Mantieni il soggetto al centro per il ritaglio sui dispositivi mobili.</p>`;
+    function profileArt(banner, preview) {
+        const src = preview || (banner?.token && `magicp/portal/profile-banner/${encodeURIComponent(banner.token)}`);
+        const image = src ? `<img src="${esc(src)}" alt="">` :
+            banner?.preset != null ? cover({banner}) : "";
+        return `<span class="profile-art" aria-hidden="true">${image}</span>`;
     }
 
-    function selectBanner(mode, markup) {
+    function bannerFields(owner, personal = false) {
+        const scenes = ["Inverno", "Natale", "Halloween", "Primavera", "Foresta", "Notte",
+            "Pasqua", "Estate", "Autunno", "Carnevale", "Capodanno", "Squadre"];
+        const current = owner.banner?.preset ?? (owner.banner?.token ? "current" : "auto");
+        const choice = (mode, name, art) => `<button type="button" data-scene="${mode}"
+            aria-pressed="${mode === current}">${art}<span>${name}</span></button>`;
+        const preview = personal
+            ? `<div class="banner-preview personal-preview">${profileArt(owner.banner)}${avatar(owner)}<strong>${esc(owner.username)}</strong></div>`
+            : `<input type="hidden" name="contest" value="${esc(owner.name)}">
+               <div class="banner-preview">${cover(owner)}<strong>${esc(owner.title)}</strong></div>`;
+        return `<input type="hidden" name="mode" value="${current}">
+            ${preview}
+            <div class="banner-scenes" role="group" aria-label="Copertine MagiCP">
+                ${scenes.map((name, i) => choice(i, name, cover({banner: {preset: i}}))).join("")}
+            </div>
+            ${choice("auto", personal ? "Ripristina il panorama MagiCP" : "Usa la copertina automatica", icon("refresh"))}
+            <label>Immagine personalizzata<input name="banner" type="file" accept="image/png,image/jpeg,image/webp"></label>
+            <p>PNG, JPEG o WebP fino a 2 MB. ${personal ? "Consigliato il formato panoramico." :
+                "Mantieni il soggetto al centro per il ritaglio sui dispositivi mobili."}</p>`;
+    }
+
+    function selectBanner(mode, url) {
         clearImage();
         const file = $('input[name="banner"]', modal);
         file.setCustomValidity("");
@@ -215,7 +229,16 @@
         $('input[name="mode"]', modal).value = mode;
         modal.querySelectorAll("[data-scene]").forEach(button =>
             button.setAttribute("aria-pressed", String(button.dataset.scene === mode)));
-        $(".banner-preview .cover", modal).outerHTML = markup;
+        const banner = mode === "auto" ? null : {preset: Number(mode)};
+        const art = $(".personal-preview .profile-art", modal);
+        if (art) {
+            art.outerHTML = profileArt(banner, url);
+        } else {
+            const c = catalog.contests.find(item => item.name === file.form.elements.contest.value);
+            $(".banner-preview .cover", modal).outerHTML = url
+                ? `<img class="cover uploaded-cover" alt="Anteprima" src="${esc(url)}">`
+                : cover({...c, banner});
+        }
     }
 
     function badge(contest) {
@@ -682,7 +705,9 @@
         }
         const entries = catalog.contests.filter(c => c.registered || c.application);
         page("Impostazioni", "", `<div class="panel profile">
-            <div class="account-cover" aria-hidden="true"></div>
+            <div class="account-cover">${profileArt(user.banner)}
+                <button class="btn glass" data-action="profile-banner">${icon("edit", 16)}Cambia banner</button>
+            </div>
             <button class="portrait" data-action="avatar" aria-label="Cambia immagine">${avatar(user)}<span class="portrait-edit">${icon("edit", 15)}</span></button>
             <div class="personal"><h2>${esc(user.username)} ${adminBadge(user)}</h2>
                 <button class="link change-username" data-action="username">${icon("edit", 15)}Cambia username</button>
@@ -746,6 +771,7 @@
                 <p>Usa il nuovo username al prossimo accesso. Punti, rank e invii restano sul tuo profilo. Se hai una gara aperta, rientra dal portale.</p>
                 ` : "", "Salva username"],
             banner: ["Banner della gara", action === "banner" ? bannerFields(contest) : "", "Salva banner"],
+            "profile-banner": ["Banner del profilo", action === "profile-banner" ? bannerFields(user, true) : "", "Salva banner"],
             login: ["Accedi a MagiCP", `${username}${field("password", "Password", "password", "", "current-password", "required")}`, "Accedi"],
             register: ["Crea il tuo account", `${username}${names}${newPassword}
                 <p>Sei iscritto automaticamente al training. Username, foto e risultati sono pubblici.</p>`, "Registrati"],
@@ -830,7 +856,7 @@
                 return;
             }
             const url = URL.createObjectURL(file);
-            selectBanner("upload", `<img class="cover uploaded-cover" alt="Anteprima" src="${url}">`);
+            selectBanner("upload", url);
             previewUrl = url;
             return;
         }
@@ -854,9 +880,7 @@
     modal.onclick = event => {
         const scene = event.target.closest("[data-scene]");
         if (scene) {
-            const c = catalog.contests.find(item => item.name === scene.form.elements.contest.value);
-            const mode = scene.dataset.scene;
-            selectBanner(mode, cover({...c, banner: mode === "auto" ? null : {preset: Number(mode)}}));
+            selectBanner(scene.dataset.scene);
             return;
         }
         const reveal = event.target.closest(".reveal");
@@ -904,7 +928,7 @@
                 if (values.has(key)) values.set(key, new Date(values.get(key)).toISOString());
             }
         }
-        if (endpoint === "banner" && values.get("mode") !== "upload") {
+        if ((endpoint === "banner" || endpoint === "profile-banner") && values.get("mode") !== "upload") {
             if (values.get("mode") === "current") return modal.close();
             values.delete("banner");
         }
@@ -941,6 +965,7 @@
                 toast({login: "Accesso effettuato", register: "Account creato", join: "Richiesta inviata · In attesa",
                     tournament: "Torneo salvato", applications: "Inviti inviati", medals: "Medaglie pubblicate",
                     enroll: "Partecipante iscritto", banner: "Banner aggiornato",
+                    "profile-banner": "Banner del profilo aggiornato",
                     username: "Username aggiornato",
                     password: "Password aggiornata", profile: "Dati aggiornati", avatar: "Foto aggiornata"}[endpoint]);
             }
@@ -1069,7 +1094,7 @@
     });
     const profiles = createProfiles({
         content, esc, request, avatar, adminBadge, icon, failure,
-        currentUser: () => catalog.user, tier: training.tier, events, byId, cover
+        currentUser: () => catalog.user, tier: training.tier, events, byId, cover, profileArt
     });
     $(".theme").innerHTML = icon("sun", 21) + icon("moon", 20);
     $(".menu").innerHTML = icon("menu", 22) + icon("close", 22);

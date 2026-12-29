@@ -134,6 +134,7 @@ class CWSConfig:
     ranking_mode: str = "public"
     # Existing deployments opt in before exposing accounts or results.
     portal_registration: bool = False
+    portal_cookie_duration: int = 7 * 24 * 60 * 60
     public_archive: bool = False
     archive_official_scores: bool = False
     portal_admins: tuple[str, ...] = ()

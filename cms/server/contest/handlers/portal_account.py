@@ -22,7 +22,9 @@ from tornado.web import HTTPError
 
 from cms import config
 from cms.db import Contest, Participation, Session, Team, User
-from cms.db.user import PROFILE_SOCIALS, contest_banners, portal_names, user_avatars, user_profiles
+from cms.db.user import (
+    PROFILE_SOCIALS, contest_banners, portal_names, user_avatars, user_banners, user_profiles,
+)
 from cms.server.contest.authentication import (
     authenticate_request, login_cookie, password_proof,
     set_login_cookie,
@@ -47,7 +49,7 @@ class AccountError(HTTPError):
 def portal_user(handler: BaseHandler) -> User | None:
     """Authenticate independently of per-contest cookies and impersonation."""
     data = handler.get_secure_cookie(
-        PORTAL_COOKIE, max_age_days=config.contest_web_server.cookie_duration / 86400)
+        PORTAL_COOKIE, max_age_days=config.contest_web_server.portal_cookie_duration / 86400)
     if not data:
         return None
     user_id, _, proof = data.partition(b".")
@@ -124,12 +126,15 @@ def username_available(session: Session, username: str, owner: User | None = Non
 
 
 def public_fields(handler: BaseHandler, user: User) -> dict:
+    banner = (handler.sql_session.query(user_banners.c.preset, user_banners.c.token)
+              .filter(user_banners.c.user_id == user.id).one_or_none())
     record = (handler.sql_session.query(user_profiles)
               .filter(user_profiles.c.user_id == user.id).one_or_none())
     return {
         "username": user.username,
         "admin": is_portal_admin(user),
         "avatar": avatar_url(handler, user),
+        "banner": {"preset": banner.preset, "token": banner.token} if banner else None,
         "bio": (record.bio or "") if record else "",
         "socials": {name: getattr(record, name) for name in PROFILE_SOCIALS
                     if record and getattr(record, name)},
@@ -236,7 +241,8 @@ class AccountHandler(BaseHandler):
     def sign_in(self, user: User):
         clear_contest_sessions(self, keep=user)
         proof = password_proof(user, user.password)
-        set_login_cookie(self, PORTAL_COOKIE, f"{user.id}.{proof}".encode())
+        set_login_cookie(self, PORTAL_COOKIE, f"{user.id}.{proof}".encode(),
+                         duration=config.contest_web_server.portal_cookie_duration)
         self.write({"user": account_data(self, user)})
 
     def profile_fields(self) -> dict:
@@ -447,12 +453,13 @@ class BannerHandler(AccountHandler):
     def post(self):
         if not is_portal_admin(self.require_user()):
             raise AccountError(403, "Solo gli amministratori possono modificare i banner.")
-        contest = self.selected_contest()
+        self.save_banner(contest_banners, contest_banners.c.contest_id, self.selected_contest().id)
+
+    def save_banner(self, table, owner, owner_id):
         mode = self.get_body_argument("mode", "")
         uploads = self.request.files.get("banner", [])
         if mode == "auto" and not uploads:
-            self.sql_session.execute(contest_banners.delete().where(
-                contest_banners.c.contest_id == contest.id))
+            self.sql_session.execute(table.delete().where(owner == owner_id))
         else:
             fields = {"preset": None, "token": None, "image": None}
             if mode in {str(i) for i in range(12)} and not uploads:
@@ -466,23 +473,34 @@ class BannerHandler(AccountHandler):
                 fields.update(token=secrets.token_hex(16), image=output.getvalue())
             else:
                 raise AccountError(400, "Seleziona un banner o carica un’immagine.")
-            statement = insert(contest_banners).values(contest_id=contest.id, **fields)
+            statement = insert(table).values({owner: owner_id, **fields})
             self.sql_session.execute(statement.on_conflict_do_update(
-                index_elements=[contest_banners.c.contest_id], set_=fields))
+                index_elements=[owner], set_=fields))
         self.sql_session.commit()
         self.write({"saved": True})
 
 
+class ProfileBannerHandler(BannerHandler):
+    def post(self):
+        self.save_banner(user_banners, user_banners.c.user_id, self.require_user().id)
+
+
 class BannerImageHandler(BaseHandler):
+    table = contest_banners
+
     def get(self, token: str):
-        data = (self.sql_session.query(contest_banners.c.image)
-                .filter(contest_banners.c.token == token).scalar())
+        data = (self.sql_session.query(self.table.c.image)
+                .filter(self.table.c.token == token).scalar())
         if data is None:
             raise HTTPError(404)
         self.set_header("Content-Type", "image/webp")
         self.set_header("X-Content-Type-Options", "nosniff")
         self.set_header("Cache-Control", "public, max-age=3600")
         self.finish(data)
+
+
+class ProfileBannerImageHandler(BannerImageHandler):
+    table = user_banners
 
 
 class AvatarImageHandler(AccountHandler):
@@ -575,6 +593,8 @@ PORTAL_ACCOUNT_HANDLERS = [
     (r"/magicp/portal/username", UsernameHandler),
     (r"/magicp/portal/password", PasswordHandler),
     (r"/magicp/portal/banner", BannerHandler),
+    (r"/magicp/portal/profile-banner", ProfileBannerHandler),
+    (r"/magicp/portal/profile-banner/([a-f0-9]{32})", ProfileBannerImageHandler),
     (r"/magicp/portal/banner/([a-f0-9]{32})", BannerImageHandler),
     (r"/magicp/portal/avatar", AvatarHandler),
     (r"/" + AVATAR_PATH + r"([a-f0-9]{32})", AvatarImageHandler),

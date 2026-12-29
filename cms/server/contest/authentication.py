@@ -74,10 +74,10 @@ def login_cookie(user: User, password: str, timestamp: datetime) -> bytes:
                        make_timestamp(timestamp), False]).encode()
 
 
-def set_login_cookie(handler, name: str, value: bytes):
+def set_login_cookie(handler, name: str, value: bytes, *, duration: int | None = None):
     handler.set_secure_cookie(
         name, value, expires_days=None,
-        max_age=config.contest_web_server.cookie_duration,
+        max_age=config.contest_web_server.cookie_duration if duration is None else duration,
         httponly=True, secure=handler.request.protocol == "https",
         samesite="Lax",
     )

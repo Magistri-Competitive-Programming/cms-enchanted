@@ -193,6 +193,7 @@ archive_official_scores = true
 
 | Impostazione | Effetto |
 |---|---|
+| `portal_cookie_duration` | Durata in secondi dell’accesso a MagiCP. Il valore predefinito è 604800 (7 giorni dal login). Le singole gare e il pannello admin mantengono le proprie durate. |
 | `portal_registration` | Consente la creazione di nuovi account dalla homepage. Ogni gara gestisce le proprie iscrizioni con `allow_registration`. |
 | `portal_admins` | Nomi utente esatti dei responsabili fidati che possono iscrivere partecipanti, pubblicare esercizi e gestire i tag. Il ruolo non assegna permessi nel pannello amministrativo CMS. |
 | `ranking_mode` | `public` usa i test pubblici, `official` include anche i test privati fin dalla diretta, `disabled` nasconde le classifiche delle gare in diretta e in archivio. |
@@ -262,7 +263,14 @@ Un identificativo numerico apre direttamente la singola gara.
 
 ## Profilo pubblico
 
-Da **Il mio profilo → Cambia username** inserisci il nuovo nome e conferma
+La gemma in basso a destra sull’avatar nella barra di navigazione indica
+il rank dell’account. Apri **Impostazioni → Cambia banner** per scegliere una
+delle dodici illustrazioni di MagiCP o caricare un PNG, JPEG o WebP statico
+fino a 2 MiB. Il banner è visibile sul profilo pubblico. Puoi ripristinare
+il panorama originale dallo stesso menu. Il server multigara crea la tabella
+`user_banners` al primo avvio dopo l’aggiornamento.
+
+Da **Impostazioni → Cambia username** inserisci il nuovo nome e conferma
 con la password attuale. Puoi usare da 1 a 50 lettere ASCII, cifre, trattini
 e underscore. I nomi precedenti restano riservati allo stesso account anche
 con maiuscole diverse. Per accedere usa il nuovo nome, rispettando le

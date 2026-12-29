@@ -48,7 +48,8 @@ from cms import ConfigError, ServiceCoord, config
 from cms.db import SessionGen
 from cms.db.user import (
     PORTAL_EVENT_TABLES,
-    contest_banners, portal_names, training_problems, training_tags, user_avatars, user_profiles,
+    contest_banners, portal_names, training_problems, training_tags, user_avatars, user_banners,
+    user_profiles,
 )
 from cms.io import WebService
 from cms.locale import get_translations
@@ -90,7 +91,7 @@ def sync_portal_accounts(*, names_only=False):
             if names_only:
                 session.commit()
                 return
-            for table in (user_avatars, user_profiles, training_problems, training_tags,
+            for table in (user_avatars, user_banners, user_profiles, training_problems, training_tags,
                           contest_banners):
                 if table.name not in tables:
                     table.create(bind=connection, checkfirst=True)
