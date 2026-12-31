@@ -155,6 +155,13 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
         self.assertTrue(contest["registrationOpen"])
         self.assertFalse(contest["standingsAvailable"])
         self.assertNotIn("tasks", self.standings(handler.timestamp, 404))
+        display = self.standings(handler.timestamp, view="display")
+        self.assertEqual(display["start"], contest["start"])
+        self.assertEqual(display["end"], contest["end"])
+        self.assertEqual(display["now"], result["now"])
+        self.assertFalse(display["live"])
+        self.assertEqual(display["rankingMode"], "disabled")
+        self.assertEqual(display["rows"], [])
         self.assertFalse(self.cache.entries)
         for now in (self.start, self.stop):
             board = self.standings(now)
@@ -171,6 +178,7 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
             self.assertEqual(entry["problems"], [])
         self.settings.ranking_mode = "disabled"
         self.standings(self.start, 404)
+        self.assertEqual(self.standings(self.start, view="display")["rows"], [])
         self.assertFalse(archive.catalog(self.session, None, self.start)[0]["standingsAvailable"])
 
     def test_all_groups_and_personal_deadlines(self):
@@ -226,6 +234,10 @@ class TestPortalArchive(DatabaseMixin, unittest.TestCase):
         self.assertEqual(preview["count"], 6)
         self.assertEqual(preview["rows"], self.standings(now)["rows"][:5])
         self.assertEqual(len(preview["rows"]), 5)
+        display = self.standings(self.start, view="display")
+        self.assertTrue(display["live"])
+        self.assertEqual(display["rows"], [
+            {"rank": i + 1, "name": f"user{i}", "total": 100 - 9 * i} for i in range(5)])
         last = self.standings(now, view="preview", page="2")
         self.assertEqual(last["page"], 2)
         self.assertEqual(last["count"], 6)

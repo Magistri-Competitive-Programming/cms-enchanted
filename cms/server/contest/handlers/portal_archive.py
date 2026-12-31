@@ -326,13 +326,34 @@ def _write_board(handler: BaseHandler, board_id: int | str, mode: str, live: boo
     })
 
 
+def _write_display(handler: BaseHandler, contest: Contest, mode: str, live: bool,
+                   rows: list[Standing]):
+    """Use the public schedule even if the viewer has a personal time window."""
+    handler.write({
+        "id": contest.id,
+        "name": contest.name,
+        "title": contest.description or contest.name,
+        "start": contest.main_group.start.isoformat() + "Z",
+        "end": contest.main_group.stop.isoformat() + "Z",
+        "now": handler.timestamp.isoformat() + "Z",
+        "live": live,
+        "rankingMode": mode,
+        "rows": [{"rank": row.rank, "name": row.team or row.username, "total": row.total}
+                 for row in rows[:5]],
+    })
+
+
 class PortalStandingsHandler(BaseHandler):
     def get(self, contest_id: str):
         self.set_header("Cache-Control", "no-store")
+        display = self.get_query_argument("view", "") == "display"
         record = _contests(self.sql_session, int(contest_id)).one_or_none()
         mode = (_ranking_mode(record[0], self.timestamp, record.deadline)
                 if record is not None else "disabled")
         if mode == "disabled":
+            if display and record is not None:
+                _write_display(self, record[0], mode, False, [])
+                return
             self.set_status(404)
             self.write({"error": "Classifica non disponibile."})
             return
@@ -343,6 +364,9 @@ class PortalStandingsHandler(BaseHandler):
             contest, public=mode == "public")
         if not live:
             standings = final_standings(contest, standings)
+        if display:
+            _write_display(self, contest, mode, live, standings.rows)
+            return
         columns = [_column(i) for i in range(len(standings.tasks))] if live else standings.tasks
         problems = [] if live else _problems(self.sql_session, [contest.id]).get(contest.id, [])
         _write_board(self, contest.id, mode, live, contest.score_precision,

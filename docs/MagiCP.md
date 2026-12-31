@@ -50,6 +50,20 @@ Attendi il segno verde di **MagiCP image** sul commit desiderato, poi premi
 alla prima pubblicazione ripristina il riferimento locale e `pull_policy: never`.
 Il cambio di immagine lascia intatto il database e non annulla migrazioni.
 
+## Timer e classifica a schermo intero
+
+Da **Gare**, scegli **Timer e classifica** accanto alla gara o nella sua scheda.
+La vista è pubblica. Il timer segue gli orari del gruppo principale e passa
+automaticamente dall'attesa al tempo rimanente. Negli ultimi cinque minuti
+diventa rosso. Tre bip precedono il segnale di fine gara.
+
+Il podio e le due posizioni successive si aggiornano ogni cinque secondi
+durante la gara, rispettando la visibilità e i pari merito della classifica.
+Con **Sfondo** puoi scegliere fra MagiCP, Befana, Pasqua, Estate e Natale.
+Copia l'indirizzo dopo la scelta per condividere anche il tema, ad esempio
+`#/diretta/12/befana` per la gara 12. Chi apre il link può attivare
+l'audio e lo schermo intero con i pulsanti in alto a destra.
+
 ## Banner delle gare
 
 Con un account in `portal_admins`, apri **Gare → dettaglio gara → Modifica banner**.

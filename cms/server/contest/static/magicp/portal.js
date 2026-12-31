@@ -29,6 +29,12 @@
         external: '<path d="M6 18 18 6M7 6h11v11"/>',
         calendar: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7.5 3v4m9-4v4M3 10h18m-13 4h1m3 0h1m3 0h1M8 17h1m3 0h1"/>',
         clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        display: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M6 13v-2m4 2V7m4 6V9m4 4v-3"/>',
+        expand: '<path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6"/>',
+        shrink: '<path d="M3 9h6V3m12 6h-6V3M9 21v-6H3m12 6v-6h6"/>',
+        sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>',
+        muted: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6"/>',
+        landscape: '<rect x="2" y="3" width="20" height="18" rx="3"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-4 3 2 6-7 5 6"/>',
         users: '<circle cx="10" cy="8" r="3.5"/><path d="M3 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
         user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/>',
         code: '<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>',
@@ -78,8 +84,8 @@
         return parts.join(" ") || "0 min";
     }
 
-    async function request(endpoint, body) {
-        const options = {headers: {Accept: "application/json"}};
+    async function request(endpoint, body, signal) {
+        const options = {headers: {Accept: "application/json"}, signal};
         if (body) {
             options.method = "POST";
             options.body = body;
@@ -247,6 +253,11 @@
             ${contest.teamSize > 1 ? `<span class="team-tag">${icon("users", 15)} Squadre · ${contest.teamSize === 2 ? "2" : "2–" + contest.teamSize}</span>` : ""}`;
     }
 
+    function displayLink(c, style = "btn") {
+        return `<a class="${style}" data-display href="#/diretta/${c.id}" title="Timer e classifica a schermo intero">
+            ${icon("display", 20)}<span>Timer e classifica</span></a>`;
+    }
+
     function card(c, showRanking = false) {
         const hasTable = showRanking && c.standingsAvailable;
         return `<a class="event" href="#/${hasTable ? "classifiche" : "gara"}/${c.id}">
@@ -371,7 +382,8 @@
                 (!year || Number(year) === new Date(c.start).getFullYear()) &&
                 (!status || c.status === status) &&
                 `${c.title} ${c.name}`.toLowerCase().includes(term));
-            $("#list").innerHTML = matches.map(c => card(c, archive)).join("") ||
+            $("#list").innerHTML = matches.map(c => c.status === "ended" ? card(c, archive) :
+                `<div class="event-row">${card(c)}${displayLink(c, "link")}</div>`).join("") ||
                 empty("Nessuna gara trovata", contests.length ? "Prova un nome, uno stato o un anno diverso." : "");
         }
         $(".filters").oninput = filter;
@@ -615,6 +627,7 @@
         </div>
         <div class="board-title">
             ${!contest.aggregate ? `<a class="link" href="#/gara/${contest.id}">Scheda gara ${icon("external", 16)}</a>
+            ${displayLink(contest, "link")}
             <span>${label} ${day(contest.start)} · Punteggi ${contest.rankingMode === "official" ? "ufficiali" : "pubblici"}</span>` :
             `<span>${summary[contest.id]}</span><a class="link" href="#/rank">Rank e badge →</a>`}
         </div><div class="panel" id="results"></div>
@@ -668,6 +681,7 @@
                 <div class="buttons">
                     ${c.standingsAvailable ? `<a class="btn primary" href="#/classifiche/${c.id}">${icon("trophy")}Vedi classifica</a>` : ""}
                     ${joinable ? `<button class="btn primary" data-action="join" data-id="${c.id}">${c.teamSize > 1 ? "Crea squadra" : "Iscriviti alla gara"} ${icon("arrow")}</button>` : ""}
+                    ${displayLink(c)}
                     ${catalog.user?.admin ? `<button class="btn" data-action="banner" data-id="${c.id}">${icon("edit")}Modifica banner</button>` : ""}
                     ${action}
                     ${c.canEnroll ? `<button class="btn" data-action="tournament" data-id="${c.id}">${icon("edit")}Formato e iscrizioni</button>` : ""}
@@ -986,7 +1000,12 @@
         if (!catalog) return;
         clearTimeout(pollTimer);
         version++;
-        const [name, id] = route();
+        const [name, id, scene] = route();
+        if (name === "diretta" && byId(id)) {
+            clearTimeout(refreshTimer);
+            display.open(byId(id), scene);
+            return;
+        }
         updateHeader();
         drawAccount();
         const active = name === "gara" ? "gare" : ["rank", "pubblica"].includes(name) ? "training" : name;
@@ -1033,6 +1052,10 @@
     }
 
     document.addEventListener("click", async event => {
+        if (event.target.closest("[data-display]") && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+            // Both native fullscreen and audio need the original user gesture.
+            display.present();
+        }
         const menu = $(".account-menu[open]");
         if (menu && !event.target.closest(".account-menu summary")) menu.open = false;
         const el = event.target.closest("[data-action]");
@@ -1074,7 +1097,7 @@
     window.addEventListener("hashchange", () => {
         if (location.hash === "#content") return;
         modal.close();
-        if (["notifiche", "gara", "profilo"].includes(route()[0]) && catalog?.user) refresh();
+        if (display.close() || (["notifiche", "gara", "profilo"].includes(route()[0]) && catalog?.user)) refresh();
         else draw();
         window.scrollTo(0, 0);
         content.focus({preventScroll: true});
@@ -1084,6 +1107,7 @@
         event.preventDefault();
         content.focus();
     };
+    const display = createContestDisplay({$, content, esc, icon, request, hour, day});
     const training = createTraining({
         $, content, modal, page, closeButton, esc, request, avatar, adminBadge, searchField,
         select, icon, empty, failure, toast, loadCatalog, draw, openForm, currentUser: () => catalog.user

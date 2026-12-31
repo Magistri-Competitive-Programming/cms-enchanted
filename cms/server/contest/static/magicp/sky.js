@@ -112,3 +112,96 @@ function animateSky(canvas) {
     observer.observe(canvas);
     requestAnimationFrame(paint);
 }
+
+// Keep the scenery crisp on large projectors without drawing at native 4K.
+function animateDisplaySky(canvas) {
+    "use strict";
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return () => {};
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    const particles = Array.from({length: 96}, () => ({
+        x: Math.random(), y: Math.random(), speed: .5 + Math.random(),
+        phase: Math.random() * Math.PI * 2
+    }));
+    let frame, previous = 0;
+    canvas.style.imageRendering = "pixelated";
+
+    function resize() {
+        const scale = Math.max(1, canvas.clientWidth / 960, canvas.clientHeight / 720);
+        canvas.width = Math.round(canvas.clientWidth / scale);
+        canvas.height = Math.round(canvas.clientHeight / scale);
+    }
+
+    function paint(ms) {
+        frame = requestAnimationFrame(paint);
+        if (ms - previous < 32 || document.hidden) return;
+        previous = ms;
+        const {width, height} = canvas;
+        const scene = canvas.parentElement.dataset.landscape;
+        const t = ms / 1000;
+        ctx.clearRect(0, 0, width, height);
+        for (const p of particles) {
+            const wave = Math.sin(t * p.speed + p.phase);
+            const edge = .12 + .8 * Math.abs(2 * p.x - 1);
+            const size = p.speed > 1.15 ? 2 : 1;
+            let x = Math.round(p.x * width);
+            if (scene === "magicp") {
+                const y = Math.round(p.y * height * .64);
+                ctx.fillStyle = "#ece0ff";
+                ctx.globalAlpha = edge * (.55 + .45 * wave);
+                ctx.fillRect(x, y, size, size);
+                if (size === 2 && wave > .85) {
+                    ctx.globalAlpha = edge * (wave - .85) * 4;
+                    ctx.fillRect(x - 2, y, 6, 2);
+                    ctx.fillRect(x, y - 2, 2, 6);
+                }
+            } else if (scene === "estate") {
+                x += Math.round(wave * 6);
+                ctx.globalAlpha = edge * (.5 + .5 * wave);
+                if (p.y > .7) {
+                    ctx.fillStyle = "#b5f7ff";
+                    ctx.fillRect(x, Math.round(p.y * height), Math.round(6 + wave * 4), 1);
+                } else {
+                    const y = Math.round(p.y * height + Math.cos(t + p.phase) * 5);
+                    ctx.fillStyle = "#ffe075";
+                    ctx.fillRect(x, y, size, size);
+                    ctx.globalAlpha *= .18;
+                    ctx.fillRect(x - 2, y - 2, size + 4, size + 4);
+                }
+            } else {
+                const petals = scene === "pasqua";
+                const y = Math.round(((p.y + t * p.speed * .04) % 1) * (height + 8)) - 4;
+                x += Math.round(wave * (petals ? 23 : 8));
+                ctx.fillStyle = petals ? "#ffb9d6" : "#e4f4ff";
+                ctx.globalAlpha = edge * (.77 + .21 * wave);
+                ctx.fillRect(x, y, size, size);
+                if (petals) ctx.fillRect(x + Math.round(2 * wave), y + size, size + 1, size);
+            }
+        }
+        const progress = (t % 8) / 1.2;
+        if (scene === "magicp" && progress < 1) {
+            const x = Math.round(width * (.98 - .26 * progress));
+            const y = Math.round(height * .06 + width * .12 * progress);
+            ctx.fillStyle = "#ffeaff";
+            for (let i = 0; i < 32; i++) {
+                ctx.globalAlpha = Math.sin(progress * Math.PI) * (1 - i / 32);
+                ctx.fillRect(x + i * 2, y - i, 2, i < 3 ? 2 : 1);
+            }
+        }
+    }
+
+    function updateMotion() {
+        cancelAnimationFrame(frame);
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        if (!motion.matches) frame = requestAnimationFrame(paint);
+    }
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    motion.addEventListener("change", updateMotion);
+    updateMotion();
+    return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+        motion.removeEventListener("change", updateMotion);
+    };
+}
